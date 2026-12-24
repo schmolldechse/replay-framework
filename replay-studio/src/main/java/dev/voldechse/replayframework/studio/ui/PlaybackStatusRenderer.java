@@ -319,7 +319,7 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
         }
     }
 
-    /** While the replay loads a spinner turns in the middle of the screen; it goes when the loading is over. */
+    /** A spinner is shown in the middle of the screen while the replay loads. */
     private void spin(Player player, PlaybackStatus status) {
         boolean loading = status == PlaybackStatus.PREPARING || status == PlaybackStatus.BUFFERING;
         if (loading) {

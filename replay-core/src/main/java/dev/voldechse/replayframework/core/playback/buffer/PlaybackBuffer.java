@@ -22,11 +22,10 @@ import java.util.concurrent.CompletionException;
 
 /**
  * What a playback holds of one track in memory: the segments around its
- * position. It belongs to the thread of the playback and never blocks it;
- * segments are read elsewhere and come back to it.
+ * position. It belongs to the thread of the playback and never blocks it.
+ * Segments are read elsewhere and come back to it.
  *
- * <p>A segment that cannot be read is no failure before the playback needs
- * it.</p>
+ * <p>A segment that cannot be read only becomes a failure when the playback needs it.</p>
  */
 public final class PlaybackBuffer implements AutoCloseable {
 
@@ -42,12 +41,15 @@ public final class PlaybackBuffer implements AutoCloseable {
     private final Deque<SegmentRef> wanted = new ArrayDeque<>();
     private final Set<Integer> loading = new HashSet<>();
     private final Map<Integer, Throwable> unreadable = new HashMap<>();
-    /** Loaded, but pushed out by nearer ones; they wait until memory is free. */
+    /** Loaded, but pushed out by nearer ones. They wait until memory is free. */
     private final Set<Integer> dropped = new HashSet<>();
     private long positionNanos;
-    /** The earliest time the playback still needs frames of; before the position while it catches up. */
+    /**
+     * The earliest time from which the playback still needs frames. It is before the position while
+     * the playback catches up.
+     */
     private long neededFromNanos;
-    /** What was covered around the last position asked for; none after a change. */
+    /** The window around the last requested position, or {@code null} after a change. */
     private BufferWindow window;
     private boolean closed;
     /** For the measurements, which other threads read. */
@@ -186,7 +188,7 @@ public final class PlaybackBuffer implements AutoCloseable {
                 System.nanoTime() - started, loaded.frames().count(), loaded.segment().artifact().sizeBytes()));
     }
 
-    /** Drops everything; what is still being loaded is ignored when it arrives. */
+    /** Drops everything. What is still being loaded is ignored when it arrives. */
     @Override
     public void close() {
         closed = true;
@@ -227,7 +229,7 @@ public final class PlaybackBuffer implements AutoCloseable {
                 memory.segments().size(), memory.frameCount(), memory.accountedBytes(), memory.maxBytes());
     }
 
-    /** Reports the segments that are no longer in memory; returns whether there are any. */
+    /** Reports the segments that are no longer in memory. Returns whether there are any. */
     private boolean reportDropped(Set<Integer> before) {
         boolean any = false;
         for (int ordinal : before) {
@@ -242,7 +244,7 @@ public final class PlaybackBuffer implements AutoCloseable {
         return any;
     }
 
-    /** The segments from what is needed next to the least the playback resumes with; they are never dropped. */
+    /** The segments from what is needed next to the least the playback resumes with. They are never dropped. */
     private Set<Integer> pinned() {
         long to = PrefetchPlanner.saturatingAdd(positionNanos, options.minimumResumeBuffer().toNanos());
         Set<Integer> pinned = new HashSet<>();
@@ -256,7 +258,7 @@ public final class PlaybackBuffer implements AutoCloseable {
 
     private BufferWindow covered(long positionNanos) {
         if (segments.isEmpty()) {
-            // A track without segments holds only checkpoints; nothing is missing.
+            // A track without segments holds only checkpoints. Nothing is missing.
             return new BufferWindow(0L, durationNanos);
         }
         int first = -1;

@@ -64,7 +64,7 @@ final class PlayerInfoRemovePacketDefinition extends RebuildingPacketDefinition<
         return SceneTrack.GLOBAL;
     }
 
-    /** Argus reads the player list; what a player is sent is that player's view. */
+    /** Argus reads the player list. What a player is sent is that player's view. */
     @Override
     public RecipientCopies recipientCopies() {
         return RecipientCopies.deliveredByScene();

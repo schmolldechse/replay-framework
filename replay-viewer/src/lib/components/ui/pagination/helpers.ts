@@ -12,7 +12,7 @@ export function pageCountOf(count: number, perPage: number): number {
 	return Math.ceil(count / perPage);
 }
 
-/** The nearest page there is; 0 without pages. */
+/** The nearest page there is. 0 without pages. */
 export function clampPage(page: number, pageCount: number): number {
 	if (pageCount === 0) return 0;
 	return Math.min(Math.max(Number.isFinite(page) ? Math.trunc(page) : 1, 1), pageCount);
@@ -57,7 +57,7 @@ export function rangeOf(count: number, perPage: number, page: number): Paginatio
 	return { start: (page - 1) * perPage + 1, end: Math.min(page * perPage, count) };
 }
 
-/** Where an arrow, Home or End moves among `length` triggers; `null` for other keys. */
+/** Where an arrow, Home or End moves among `length` triggers, `null` for other keys. */
 export function triggerTarget(
 	key: string,
 	index: number,
@@ -76,7 +76,7 @@ export function triggerTarget(
 	return Math.min(Math.max(next, 0), length - 1);
 }
 
-/** The page a key moves the playhead to; `null` for other keys. */
+/** The page a key moves the playhead to, `null` for other keys. */
 export function playheadTarget(key: string, page: number, pageCount: number): number | null {
 	const jump = Math.max(Math.round(pageCount / 10), 1);
 	const targets: Record<string, number> = {

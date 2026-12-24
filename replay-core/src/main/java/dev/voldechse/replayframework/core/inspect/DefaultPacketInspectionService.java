@@ -212,7 +212,7 @@ public final class DefaultPacketInspectionService
         return Optional.empty();
     }
 
-    /** The recording diagnostics classify the packets; without them the inspection works too. */
+    /** The recording diagnostics classify the packets, without them the inspection works too. */
     private Optional<RecordingDiagnostics> diagnostics(ReplayArtifactReader.VerifiedReplay replay) {
         Optional<ReplayManifest.ArtifactFile> file = replay.manifest()
                 .featureFiles(ReplayFeatures.DIAGNOSTICS).stream()

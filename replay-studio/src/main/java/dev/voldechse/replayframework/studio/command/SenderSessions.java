@@ -36,13 +36,13 @@ public final class SenderSessions<S extends RemoteSession> implements AutoClosea
      */
     public interface Voice<S extends RemoteSession> {
 
-        /** Audit entry of a started session; it must not hold the link. */
+        /** Audit entry of a started session. It must not hold the link. */
         String startedEntry(S session);
 
-        /** Audit entry of an ended session; asked for off the server thread too. */
+        /** Audit entry of an ended session. Also called outside the server thread. */
         String endedEntry(S session, RemoteSessionEnd end);
 
-        /** What the sender of a new session is told; the only place its link goes. */
+        /** The message to the sender of a new session. It is the only place that shows the link. */
         List<Component> opened(S session, boolean player);
 
         /** What the sender is told when it ends. */

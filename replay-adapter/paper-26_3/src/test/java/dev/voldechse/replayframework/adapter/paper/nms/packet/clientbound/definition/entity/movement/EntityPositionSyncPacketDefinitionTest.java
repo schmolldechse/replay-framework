@@ -218,7 +218,7 @@ final class EntityPositionSyncPacketDefinitionTest {
                 ByteBuf wire = encoded.duplicate();
                 assertEquals(PACKET_ID, readVarInt(wire));
                 assertEquals(300, readVarInt(wire));
-                // Paper 26.3: the position path, then the rotations; no delta movement.
+                // Paper 26.3: the position path, then the rotations. No delta movement.
                 assertEquals(path, PositionPath.STREAM_CODEC.decode(wire));
                 assertEquals(Y_ROT, wire.readFloat());
                 assertEquals(X_ROT, wire.readFloat());

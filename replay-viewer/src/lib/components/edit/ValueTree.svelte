@@ -188,7 +188,7 @@
 		gap: 4px;
 	}
 
-	/* Name and value wrap among themselves; removing stays at their side. */
+	/* Name and value wrap among themselves. Removing stays at their side. */
 	[data-body] {
 		display: flex;
 		min-width: 0;

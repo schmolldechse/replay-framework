@@ -54,7 +54,7 @@ public final class CheckpointAssembler implements CheckpointEncoder {
 
     /**
      * @param registry the verified packet registry
-     * @param catalog the clientbound definitions; they name each packet's family
+     * @param catalog the clientbound definitions, they name each packet's family
      * @param snapshots the version's world access
      * @param codec the version's packet encoder
      * @param executor runs the assembly off the server thread
@@ -76,7 +76,7 @@ public final class CheckpointAssembler implements CheckpointEncoder {
 
     /**
      * Captures one checkpoint without blocking the caller. The snapshot is
-     * taken over a window of server ticks; the frames are encoded off the
+     * taken over a window of server ticks. The frames are encoded off the
      * server thread.
      */
     @Override
@@ -243,7 +243,7 @@ public final class CheckpointAssembler implements CheckpointEncoder {
     /**
      * Orders target keys of the form {@code kind:numbers[:qualifier]} by their
      * numbers, so entity 9 comes before entity 10 and chunk {@code -1,2}
-     * before {@code 0,2}; other keys compare as text.
+     * before {@code 0,2}. Other keys compare as text.
      */
     static int compareTargetKeys(PacketBlueprint left, PacketBlueprint right) {
         return compareTargetKeys(left.targetKey(), right.targetKey());

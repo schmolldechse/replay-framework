@@ -7,15 +7,13 @@ import java.util.regex.Pattern;
 /**
  * The named features of the replay format that this framework knows.
  *
- * <p>A manifest lists the features it uses as required or optional.
- * {@link dev.voldechse.replayframework.format.manifest.ReplayManifestCodec}
- * refuses a replay with a required feature it does not know; optional ones
- * are ignored. Feature names are never reused with another meaning; see the
- * feature registry in {@code docs/format-versioning.md}.</p>
+ * <p>A manifest lists the features it uses as required or optional. {@link
+ * dev.voldechse.replayframework.format.manifest.ReplayManifestCodec} refuses a replay with a
+ * required feature it does not know, optional ones are ignored. Feature names are never reused with
+ * another meaning. </p>
  *
- * <p>A feature brings files of its own, tracks of its own, or both. The
- * features of tracks are those of the known
- * {@link dev.voldechse.replayframework.format.track.type.TrackTypes}.</p>
+ * <p>A feature has additional files, additional tracks, or both. The features of tracks are those
+ * of the known {@link dev.voldechse.replayframework.format.track.type.TrackTypes}.</p>
  */
 public final class ReplayFeatures {
 

@@ -53,7 +53,7 @@
 </a>
 
 <style>
-	/* Path is the base; stack only rearranges the same elements. */
+	/* Path is the base. Stack only rearranges the same elements. */
 	:global([data-component="identity"]) {
 		display: inline-flex;
 		min-width: 0;

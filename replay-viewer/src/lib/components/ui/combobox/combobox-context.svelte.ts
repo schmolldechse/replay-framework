@@ -54,7 +54,7 @@ export interface ComboboxContext {
 	setOpen(open: boolean): void;
 	/** The keys of the input. */
 	keydown(event: KeyboardEvent): void;
-	/** The list closed, whoever closed it. */
+	/** The list was closed. */
 	closed(): void;
 	completed(open: boolean): void;
 }

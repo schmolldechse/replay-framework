@@ -70,7 +70,7 @@ final class LevelEventPacketDefinition extends RebuildingPacketDefinition<
 
     /**
      * The hook is the source of every event. A global one is sent to each player
-     * on its own, at a place moved towards that player; the hook reports it
+     * on its own, at a place moved towards that player. The hook reports it
      * where it happened.
      */
     @Override

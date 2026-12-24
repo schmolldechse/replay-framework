@@ -44,7 +44,7 @@ public interface ViewerParts {
     /** The resetter of the viewer's client. */
     ViewResetter resetter();
 
-    /** A scene that knows nothing yet; the frames of a view are observed into one before it is shown. */
+    /** An empty scene. The frames of a view are observed into one before it is shown. */
     SceneModel newScene();
 
     /**
@@ -62,7 +62,6 @@ public interface ViewerParts {
         /** Writes a native packet to the viewer, such as one that removes a replay entity. */
         void write(Object packet);
 
-        /** Fails the playback. */
         void fail(Throwable failure);
     }
 
@@ -81,7 +80,7 @@ public interface ViewerParts {
         /** Receives a click on a recorded container. */
         void blockInteracted(ViewerInteractions.BlockInteraction interaction);
 
-        /** Reports a failure; the packet passes on. */
+        /** Reports a failure. The packet passes on. */
         void fail(Throwable failure);
     }
 }

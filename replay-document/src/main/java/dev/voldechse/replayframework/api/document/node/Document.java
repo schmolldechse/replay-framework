@@ -11,7 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * An object: keys in insertion order, each with a {@link Node}. Immutable;
+ * An object: keys in insertion order, each with a {@link Node}. Immutable.
  * {@link Builder} and the {@code with…} methods create new documents.
  *
  * <p>Values are read through typed {@link Field}s or a {@link Codec}:</p>
@@ -24,7 +24,7 @@ import java.util.Set;
  * }</pre>
  *
  * <p>Errors carry the path inside this document. A document read from a
- * file is the root; a {@link #section(String)} keeps no link to its parent,
+ * file is the root. A {@link #section(String)} keeps no link to its parent,
  * so its errors start at the section.</p>
  */
 public final class Document implements Node {
@@ -188,7 +188,7 @@ public final class Document implements Node {
     }
 
     /**
-     * {@return a copy with the key set; an existing key keeps its position}
+     * {@return a copy with the key set, where an existing key keeps its position}
      *
      * @param key the key
      * @param value its node
@@ -286,7 +286,7 @@ public final class Document implements Node {
          * {@return this builder}
          *
          * @param field the field
-         * @param value its value; {@code null} removes the key
+         * @param value its value, {@code null} removes the key
          * @param <T> its type
          */
         public <T> Builder put(Field<T> field, T value) {

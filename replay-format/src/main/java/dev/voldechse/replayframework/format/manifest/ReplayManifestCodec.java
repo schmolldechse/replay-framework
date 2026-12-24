@@ -68,7 +68,7 @@ public final class ReplayManifestCodec {
      *
      * @param json UTF-8 JSON bytes
      * @return validated manifest
-     * @throws CorruptReplayArtifactException when the JSON or its values are invalid;
+     * @throws CorruptReplayArtifactException when the JSON or its values are invalid,
      *         {@link UnsupportedReplayFormatException} when the format version cannot be
      *         read or a required feature is unknown
      */
@@ -101,7 +101,7 @@ public final class ReplayManifestCodec {
     /**
      * Writes a manifest to a new file atomically.
      *
-     * @param target final manifest path; must not exist
+     * @param target final manifest path, must not exist
      * @param manifest manifest to write
      * @throws IOException when the file cannot be written or published
      */

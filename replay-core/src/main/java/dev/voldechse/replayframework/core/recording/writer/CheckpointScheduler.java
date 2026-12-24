@@ -64,7 +64,7 @@ public final class CheckpointScheduler {
         return Optional.of(requestSource.get());
     }
 
-    /** Encodes through the adapter port; the caller controls the execution thread. */
+    /** Encodes through the adapter port. The caller controls the execution thread. */
     CompletionStage<BarrierCheckpointResult> capture(BarrierCheckpointRequest request) {
         Objects.requireNonNull(request, "request");
         return encoder.capture(request);

@@ -7,7 +7,7 @@ import org.bukkit.entity.Player;
 
 /**
  * One screen: a title, a panel with rows, and the client's inputs and buttons below it. A screen
- * holds no state of its own; each player's state is passed in, so one instance serves everybody.
+ * holds no state of its own. Each player's state is passed in, so one instance serves everybody.
  *
  * @param <S> the state, best an immutable record
  */
@@ -17,7 +17,7 @@ public interface Screen<S> {
     S initialState(Player player);
 
     /**
-     * Fetches what {@link #render} needs; called off the server thread before every drawing, so
+     * Fetches what {@link #render} needs. Called off the server thread before every drawing, so
      * it may block. The result replaces the state.
      */
     default CompletionStage<S> load(S state) {
@@ -33,10 +33,10 @@ public interface Screen<S> {
     /** Draws the state onto the regions of the layout. */
     void render(S state, Canvas canvas, Navigation.Actions<S> actions);
 
-    /** Adds the inputs and buttons below the panel; none unless overridden. */
+    /** Adds the inputs and buttons below the panel. Adds nothing by default. */
     default void controls(S state, Controls controls, Navigation.Actions<S> actions) {
     }
 
-    /** The label of the button that closes everything; it sits below the panel. */
+    /** The label of the button that closes everything. It sits below the panel. */
     ComponentLike closeLabel(S state);
 }

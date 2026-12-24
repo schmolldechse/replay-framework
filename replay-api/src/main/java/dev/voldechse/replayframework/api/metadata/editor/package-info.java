@@ -1,6 +1,6 @@
 /**
  * Editing the metadata of a replay from a browser, over the relay. A browser
- * only proposes; nothing is written until the server confirms a proposal by
+ * only proposes. Nothing is written until the server confirms a proposal by
  * its code.
  */
 @NullMarked

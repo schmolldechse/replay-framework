@@ -9,12 +9,11 @@ public final class ConnectionPool {
     private ConnectionPool() {
     }
 
-    /** Opens the pool. */
     public static HikariDataSource open(ConnectionSettings settings) {
         HikariConfig hikari = new HikariConfig();
         hikari.setJdbcUrl(settings.jdbcUrl());
         // Paper plugin classloaders are isolated from DriverManager's
-        // application loader; resolve the bundled JDBC driver explicitly.
+        // application loader. Resolve the bundled JDBC driver explicitly.
         hikari.setDriverClassName("org.postgresql.Driver");
         hikari.setUsername(settings.username());
         hikari.setPassword(settings.password());
@@ -25,8 +24,8 @@ public final class ConnectionPool {
         hikari.setValidationTimeout(settings.validationTimeout().toMillis());
         hikari.setIdleTimeout(settings.idleTimeout().toMillis());
         hikari.setMaxLifetime(settings.maxLifetime().toMillis());
-        // Without these bounds a hung connection is lost to the pool for good
-        // and keeps a lease renewal from ever being retried.
+        // Without these limits a connection that hangs is lost for the pool, and a lease renewal on
+        // it is never repeated.
         hikari.addDataSourceProperty("socketTimeout", Long.toString(settings.socketTimeout().toSeconds()));
         hikari.addDataSourceProperty(
                 "options", "-c statement_timeout=" + settings.statementTimeout().toMillis());

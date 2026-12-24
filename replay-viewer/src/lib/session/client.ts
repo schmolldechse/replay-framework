@@ -46,7 +46,7 @@ export function describeEnd(end: SessionEnd, noun = "session"): string {
 
 /** What one kind of session speaks. */
 export interface Protocol {
-	/** Enters the derivation of the keys; the server's protocol names the same. */
+	/** Enters the derivation of the keys. The server's protocol names the same. */
 	purpose: string;
 	/** What the person calls such a session. */
 	noun: string;
@@ -75,7 +75,7 @@ export interface Socket {
 }
 
 export interface ConnectOptions {
-	/** Address of the page; the relay is on its origin. */
+	/** Address of the page. The relay is on its origin. */
 	page: string;
 	socket?: (url: string) => Socket;
 }
@@ -102,7 +102,7 @@ const ENDS_BY_CODE: Record<number, SessionEnd> = {
 };
 
 export class SessionClient {
-	/** Settles once, when the connection has ended for whatever reason. */
+	/** Settles once, when the connection has ended. */
 	readonly ended: Promise<SessionEnd>;
 	readonly #waiting = new Map<number, Waiting>();
 	#resolveEnded!: (end: SessionEnd) => void;
@@ -169,7 +169,7 @@ export class SessionClient {
 		this.#finish("CLOSED");
 	}
 
-	/** Asks a question; the answer has to be of the expected type. */
+	/** Asks a question. The answer has to be of the expected type. */
 	ask<T extends Answer>(body: { type: string }, type: T["type"]): Promise<T> {
 		if (this.#end) return Promise.reject(new SessionError(this.#describe(this.#end), this.#end));
 		const request = ++this.#lastRequest;

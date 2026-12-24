@@ -126,7 +126,7 @@ class CheckpointWindowTest {
                 CheckpointCaptures.at(closing, 7L, List.of()))).checkpointCount());
     }
 
-    /** The adapter cannot finish a checkpoint while the server shuts down; the recording is complete without it. */
+    /** The adapter cannot finish a checkpoint while the server shuts down. The recording is complete without it. */
     @Test
     void aCheckpointThatFailsAfterTheEndDoesNotFailTheRecording(@TempDir Path workspace) {
         RecordingSegmentAppender.RecordingArtifacts artifacts = endedDuringACheckpoint(
@@ -136,7 +136,7 @@ class CheckpointWindowTest {
         assertEquals(2L, artifacts.packetCount(), "what was captured before the end is written");
     }
 
-    /** A recording that ends at 30, while the checkpoint requested at 12 is being taken; the next is due at 20. */
+    /** A recording that ends at 30, while the checkpoint requested at 12 is being taken. The next is due at 20. */
     private static RecordingSegmentAppender.RecordingArtifacts endedDuringACheckpoint(
             Path workspace, CompletableFuture<BarrierCheckpointResult> outcome) {
         SessionPacketQueue queue = new SessionPacketQueue(1024, () -> 30L);

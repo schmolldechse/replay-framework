@@ -58,7 +58,7 @@
 		}
 	}
 
-	// A button would also react to Enter; a checkbox is toggled with Space only.
+	// A button would also react to Enter. A checkbox is toggled with Space only.
 	function key(event: KeyboardEvent & { currentTarget: EventTarget & HTMLButtonElement }) {
 		onkeydown?.(event);
 		if (event.key === "Enter") event.preventDefault();

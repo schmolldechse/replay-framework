@@ -18,9 +18,8 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 
 /**
- * The one place where failures of the replay format and of file access become
- * the failures of the public API. Every public stage that reads a replay ends
- * here.
+ * Translates failures of the replay format and of file access to the exceptions of the public API.
+ * Every public stage that reads a replay ends here.
  */
 public final class FailureTranslator {
     private FailureTranslator() {

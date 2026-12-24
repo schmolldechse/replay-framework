@@ -31,9 +31,9 @@ import org.jooq.impl.DSL;
 /**
  * The catalog of the replays in PostgreSQL.
  *
- * <p>A change names the state it expects in its condition. The database finds
- * and changes the row in one statement, so nobody can come between; when there
- * is no such row, {@link #refusal} finds out why.</p>
+ * <p>A change names the state it expects in its condition. The database finds and changes the row
+ * in one statement, so no other change can happen in between. If there is no such row, {@link
+ * #refusal} determines the reason.</p>
  */
 public final class JooqReplayRepository implements ReplayRepository {
 
@@ -109,7 +109,7 @@ public final class JooqReplayRepository implements ReplayRepository {
 
     @Override
     public ReplayRow transition(ReplayTransition command) {
-        // Only what is set here is written; the rest of the row stays as it is.
+        // Only what is set here is written. The rest of the row stays as it is.
         ReplayRecord changes = new ReplayRecord();
         changes.setStatus(command.nextStatus());
         command.startedAt().ifPresent(changes::setStartedAt);

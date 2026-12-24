@@ -19,7 +19,7 @@ import java.util.UUID;
  * does. Broadcast packets are recognized by object identity, because the
  * server hands the same object to every recipient. No payload is compared.</p>
  *
- * <p>Not thread-safe; used on the server thread only.</p>
+ * <p>Not thread-safe. Used on the server thread only.</p>
  */
 public final class ArgusScene {
 
@@ -33,7 +33,7 @@ public final class ArgusScene {
      *
      * @return {@code true} when the scene has not seen this packet yet. A
      *         packet the same eye receives again is a real repetition and is
-     *         also new; only the copy of another eye is a duplicate.
+     *         also new, only the copy of another eye is a duplicate.
      */
     public boolean broadcast(UUID eye, Object packet, long serverTick) {
         Objects.requireNonNull(eye, "eye");
@@ -122,7 +122,6 @@ public final class ArgusScene {
         return ((long) chunkX << 32) | (chunkZ & 0xFFFFFFFFL);
     }
 
-    /** Chunk coordinates. */
     public record ChunkPosition(int x, int z) {}
 
     /**

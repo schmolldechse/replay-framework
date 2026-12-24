@@ -342,7 +342,7 @@
 {/if}
 
 <style>
-	/* The root owns the state of the frame; label and control read these. */
+	/* The root owns the state of the frame. Label and control read these. */
 	:global([data-component="combobox"]) {
 		--combobox-line: var(--line-control);
 		--combobox-line-width: 1px;

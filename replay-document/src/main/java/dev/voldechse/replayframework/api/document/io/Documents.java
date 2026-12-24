@@ -132,7 +132,7 @@ public final class Documents {
     /**
      * {@return the document a JSON text holds}
      *
-     * @param reader JSON text; not closed
+     * @param reader JSON text, not closed
      * @throws IOException when reading fails
      * @throws DocumentException when the text is malformed or not an object
      */

@@ -43,7 +43,7 @@ public final class ReplayIdentityMap {
 
     /**
      * Returns the recorded runtime ID behind a replay entity ID, for an
-     * entity the viewer's client knows; empty for any other ID.
+     * entity the viewer's client knows, empty for any other ID.
      */
     /**
      * The name of a replay team or objective. It carries the playback session,

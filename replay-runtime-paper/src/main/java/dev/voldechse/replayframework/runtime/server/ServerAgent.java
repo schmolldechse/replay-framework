@@ -13,8 +13,9 @@ public final class ServerAgent {
     }
 
     /**
-     * Says what is wrong with the agent. It only knows its own list of methods and is content once
-     * it has changed those, so an agent of another version would leave events out without a word.
+     * Describes the problem with the agent. It only knows its own list of methods and is content
+     * once it has changed those, so an agent of another version would leave events out without a
+     * word.
      *
      * @param version the version of this plugin
      * @param server the class loader of the server's classes

@@ -29,7 +29,6 @@ public interface CaptureHooks {
     /** The eyes, sampled state and platform queries of this version. */
     ArgusPlatform argus(BossBarRegistry bossBars);
 
-    /** The current server tick. */
     long serverTick();
 
     /** The open connection of an online player. */
@@ -63,9 +62,9 @@ public interface CaptureHooks {
     void stopWatchingConnections();
 
     /**
-     * What an event of the server means to a recording; empty when it concerns
-     * nothing a recording keeps. Called on whatever thread the server reports
-     * it on, for example for every block set in a world.
+     * The packets a recording keeps of a server event. Empty if a recording does not need the
+     * event. Called on the thread on which the server reports it, for example for every block set
+     * in a world.
      */
     List<ServerReport> reports(ServerEvent event);
 

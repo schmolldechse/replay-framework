@@ -58,7 +58,7 @@ final class RemoveMobEffectPacketDefinition extends RebuildingPacketDefinition<
         }
     }
 
-    /** The server hook reports each change of an entity's effects; no eye receives them. */
+    /** The server hook reports each change of an entity's effects. No eye receives them. */
     @Override
     public RecipientCopies recipientCopies() {
         return RecipientCopies.sentByServer();

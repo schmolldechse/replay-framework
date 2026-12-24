@@ -12,13 +12,13 @@ import java.util.function.IntPredicate;
 public interface SceneDecoder {
 
     /**
-     * The changes a frame describes, in order; empty when it changes nothing
+     * The changes a frame describes, in order, empty when it changes nothing
      * the scene keeps.
      *
      * @param world the namespaced key of the world the frame belongs to
      * @param frame the frame, of any world
      * @param typeName the frame's descriptor type name
-     * @param knownEntity whether the scene knows an entity ID; a decoder
+     * @param knownEntity whether the scene knows an entity ID, a decoder
      *                    should not decode packets of unknown entities
      */
     List<SceneChange> decode(String world, RawPacketFrame frame, String typeName, IntPredicate knownEntity);

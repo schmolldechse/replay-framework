@@ -18,11 +18,9 @@ import org.junit.jupiter.api.Test;
  * Proves that linear playback and seek sequences produce the same client state
  * at the same replay time.
  *
- * <p>The probe folds the delivered frames into a small semantic model: entity
- * presence, position and name. It is intentionally independent of a Minecraft
- * version; the shared scheduler and seek cursor are what this test exercises.
- * The model is the seed of the state-hash harness that case 022 extends with
- * the full scene state.</p>
+ * <p>The probe folds the delivered frames into a small semantic model: entity presence, position
+ * and name. It is intentionally independent of a Minecraft version. The shared scheduler and seek
+ * cursor are what this test exercises. </p>
  */
 final class PlaybackPathIndependenceTest {
 

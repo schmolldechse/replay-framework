@@ -10,10 +10,9 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The names a person reads for the tracks of a replay, in reports, in the
- * inspector and in diagnostics. A track stores what identifies it (world,
- * subject, entity type) and what a person named it; this class is the one
- * rule that turns those into text.
+ * The names a person reads for the tracks of a replay, in reports, in the inspector and in
+ * diagnostics. A track stores what identifies it (world, subject, entity type) and what a person
+ * named it. This class turns them into text.
  *
  * <table>
  * <caption>Names</caption>
@@ -22,8 +21,8 @@ import java.util.Optional;
  * <tr><td>entity without a name</td><td>{@code Chest Minecart}, and {@code Chest Minecart 1},
  *     {@code Chest Minecart 2} when the replay has several of a type</td></tr>
  * <tr><td>entity with a name</td><td>{@code Rudi (Chest Minecart)}</td></tr>
- * <tr><td>world</td><td>{@code Overworld}, {@code The Nether}, {@code The End};
- *     other keys such as {@code mymod:caves} stay as they are</td></tr>
+ * <tr><td>world</td><td>{@code Overworld}, {@code The Nether}, {@code The End}. Other keys such as
+ *     {@code mymod:caves} are not changed</td></tr>
  * </table>
  */
 public final class TrackNames {

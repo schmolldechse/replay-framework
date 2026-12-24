@@ -10,7 +10,7 @@ public enum PlaybackStatus {
     BUFFERING,
     /** The session is actively advancing its timeline. */
     PLAYING,
-    /** The timeline is paused; this is not a zero-speed value. */
+    /** The timeline is paused. This is not a zero-speed value. */
     PAUSED,
     /** The timeline reached the replay duration. */
     ENDED,

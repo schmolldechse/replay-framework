@@ -15,10 +15,9 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 
 /**
- * What a scene shows of an entity at one position of a replay: what every
- * client in range receives about it.
+ * An entity at one position of a replay, with everything a client in its range knows about it.
  *
- * @param id the entity's UUID; a player's profile UUID
+ * @param id the UUID of the entity, or of the player's profile
  * @param type the entity type
  * @param location where it is in the replay
  * @param customName its name, when it has one
@@ -27,8 +26,8 @@ import org.bukkit.potion.PotionEffect;
  * @param equipment worn and held items by slot
  * @param effects its active effects
  * @param flags visible states
- * @param subject its track, when the recording has one; query it with
- *                {@link ReplayMoment#state(RecordedSubject)}
+ * @param subject its track, if the recording has one, for {@link
+ *                ReplayMoment#state(RecordedSubject)}
  */
 public record RecordedEntity(
         UUID id,

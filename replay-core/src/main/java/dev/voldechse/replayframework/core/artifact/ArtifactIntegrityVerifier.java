@@ -19,7 +19,7 @@ import java.util.Objects;
  * Computes and verifies replay artifact metadata without buffering complete files in memory.
  *
  * <p>The verifier deliberately rejects symbolic links. A replay artifact must be a stable,
- * regular file in the local hand-off directory; following a link would make the bytes being
+ * regular file in the local hand-off directory. Following a link would make the bytes being
  * described dependent on a path outside that boundary.</p>
  */
 public final class ArtifactIntegrityVerifier {
@@ -49,7 +49,7 @@ public final class ArtifactIntegrityVerifier {
      * @param type manifest artifact type
      * @param artifactPath canonical manifest/storage path
      * @param source local regular file
-     * @param feature the feature of a {@code FEATURE} artifact; empty otherwise
+     * @param feature the feature of a {@code FEATURE} artifact, empty otherwise
      * @return size and lowercase SHA-256 metadata for the source
      * @throws IOException when the source is missing, unsafe or cannot be read
      */

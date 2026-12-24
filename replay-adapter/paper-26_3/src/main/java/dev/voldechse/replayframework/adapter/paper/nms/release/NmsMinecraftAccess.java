@@ -28,7 +28,7 @@ import net.minecraft.world.entity.UpdateInterval;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
-/** Reads and builds what Minecraft 26.3 names or shapes in its own way. */
+/** Reads and builds what is different in Minecraft 26.3. */
 public final class NmsMinecraftAccess implements MinecraftAccess {
 
     /** Relative movement is sent in fixed-point units of 1/4096 block. */
@@ -70,7 +70,7 @@ public final class NmsMinecraftAccess implements MinecraftAccess {
      * {@inheritDoc}
      *
      * <p>A {@link VecDelta} is one linear step or a list of steps, each
-     * relative to the one before; the total is their sum.</p>
+     * relative to the one before. The total is their sum.</p>
      */
     @Override
     public Vec3 displacement(ClientboundMoveEntityPacket packet) {

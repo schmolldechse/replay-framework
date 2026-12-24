@@ -28,8 +28,8 @@ public final class DefaultRemoteInspectionService implements RemoteInspectionSer
     /**
      * Creates the service.
      *
-     * @param inspections opens the replays; switched off, no session starts
-     * @param sessions opens the sessions; without a relay none starts
+     * @param inspections opens the replays, switched off, no session starts
+     * @param sessions opens the sessions, without a relay none starts
      * @param lifetime when unused sessions end
      */
     public DefaultRemoteInspectionService(

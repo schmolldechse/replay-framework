@@ -14,11 +14,11 @@ import java.util.Set;
 /**
  * The version's reading of the live world for checkpoints. Each method serves
  * one kind of checkpoint task and takes only the inputs that task needs. All
- * methods run on the server thread; the returned values are detached from the
+ * methods run on the server thread. The returned values are detached from the
  * live world.
  *
- * <p>The {@link CheckpointSnapshotter} decides which chunks a checkpoint
- * covers and when each is read; this seam only reads.</p>
+ * <p>The {@link CheckpointSnapshotter} decides which chunks a checkpoint covers and when each is
+ * read. This interface only reads.</p>
  */
 public interface DetachedWorld {
 

@@ -6,13 +6,13 @@ import { Num, type Value } from "./value.ts";
 
 /** The key the framework registers for the markers of a replay. */
 export const MARKERS_KEY = "replay:markers";
-/** The most markers a replay keeps; the server drops the rest. */
+/** The most markers a replay keeps. The server drops the rest. */
 export const MAX_MARKERS = 1024;
 
 /** One marker of the list, by its place in it. */
 export interface Marker {
 	index: number;
-	/** In seconds; absent while the time is not one. */
+	/** In seconds, absent while the time is not one. */
 	at: number | undefined;
 	kind: string;
 	style: string | undefined;
@@ -33,7 +33,7 @@ export const isMarkerList = (row: Row): boolean => isMarkerShape(row.key, row.sh
 /**
  * Whether a value is a list the marker editor can take: each marker an object
  * with a kind. What a kind says about its fields is only checked for the kinds
- * the shape knows; a marker of another kind is kept as it is.
+ * the shape knows. A marker of another kind is kept as it is.
  */
 export const fitsMarkers = (value: Value): boolean =>
 	Array.isArray(value) && value.every((item) => item instanceof Map && typeof item.get("type") === "string");
@@ -150,7 +150,7 @@ const TAG = /<\s*(\/?)\s*([^<>]*?)\s*>/g;
 /**
  * The colour the overlay draws a marker in: the first colour of its MiniMessage
  * style. Colours, `color:`, and the first colour of `gradient` and `transition`
- * are read; the rainbow and any other tag give the default, as the colour of a
+ * are read. The rainbow and any other tag give the default, as the colour of a
  * rainbow is not known here.
  */
 export function colour(style: string | undefined): string {

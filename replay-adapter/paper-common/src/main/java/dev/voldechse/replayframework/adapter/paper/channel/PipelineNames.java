@@ -5,7 +5,7 @@ package dev.voldechse.replayframework.adapter.paper.channel;
  *
  * <p>From head to tail the server builds {@code timeout, [decrypt], splitter,
  * [decompress], decoder, [bundler], [encrypt], prepender, [compress],
- * encoder, [unbundler], packet_handler}; bracketed handlers exist only once
+ * encoder, [unbundler], packet_handler}. Bracketed handlers exist only once
  * encryption, compression or bundling is active. Outbound messages travel
  * from the tail to the head. The framework adds its own handlers at fixed
  * points relative to these names.</p>

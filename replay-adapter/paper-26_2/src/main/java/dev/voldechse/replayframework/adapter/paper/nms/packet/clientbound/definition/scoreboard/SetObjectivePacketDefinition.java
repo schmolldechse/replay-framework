@@ -15,7 +15,7 @@ import net.minecraft.network.protocol.game.ClientboundSetObjectivePacket;
  * Contract for {@code minecraft:set_objective}.
  *
  * <p>Argus reads the scoreboard of the scene and the packet is replayed with
- * the names of the playback session; see {@code ScoreboardRewrites}.</p>
+ * the names of the playback session. See {@code ScoreboardRewrites}.</p>
  */
 final class SetObjectivePacketDefinition
         extends ClientboundPacketDefinition<NmsReplayPacketRewriter> {

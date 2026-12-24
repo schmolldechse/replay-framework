@@ -43,8 +43,7 @@ public sealed interface ServerReport {
     }
 
     /**
-     * Something about an entity changed that no client in range is told, as the
-     * packets that say so.
+     * A change of an entity that clients in range do not receive, as packets.
      *
      * @param world the dimension key
      * @param entityId its protocol entity ID

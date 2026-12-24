@@ -15,8 +15,8 @@ import java.util.Objects;
 import java.util.stream.Stream;
 
 /**
- * Replays that real servers recorded. They say what the format is: whatever
- * changes, these files are still read, with the same content.
+ * Replays that real servers recorded. They define the format. Every later version has to read these
+ * files with the same content.
  *
  * <p>Each lies in {@code golden/<name>} with its files in {@code replay} and
  * what an adapter reads from it in {@code content.txt}. Until the first release

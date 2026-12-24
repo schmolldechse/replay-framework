@@ -6,7 +6,8 @@ import dev.voldechse.replayframework.api.remote.RemoteSession;
 public interface RemoteInspectionSession extends RemoteSession {
 
     /**
-     * Packets whose contents the session has sent; final once it has ended.
+     * Returns how many packets the session has shown. The number is final once the session has
+     * ended.
      *
      * @return the count
      */

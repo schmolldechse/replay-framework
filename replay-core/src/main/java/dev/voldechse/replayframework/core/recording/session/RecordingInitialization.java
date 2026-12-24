@@ -82,7 +82,7 @@ final class RecordingInitialization {
         try {
             ResolvedRecordingScope scope = prepare();
             session = register(scope);
-            // Whatever ends the session before its first checkpoint ends the start.
+            // If the session ends before its first checkpoint, the start fails.
             session.completion().thenAccept(ended -> begun.completeExceptionally(
                     neverBegun(ended.failureCode().orElse(ReplayFailureCode.INTERNAL_ERROR), null)));
             activate(session, begun);
@@ -101,7 +101,7 @@ final class RecordingInitialization {
             Background.await(begun);
             return session;
         } catch (RecordingFailedException failure) {
-            // Whoever hears of the failure finds it in the catalog.
+            // The failure is in the catalog before it is reported.
             services.failures().settle(replayId, failure.code(), RecordingFailures.describe(
                     replayId, sessionId, "first checkpoint", failure.getCause() == null ? failure : failure.getCause()));
             throw failure;
@@ -182,7 +182,8 @@ final class RecordingInitialization {
         }
         session.begin(captureTimeNanos);
         if (session.status() == RecordingStatus.FAILED) {
-            // It failed meanwhile, and whoever settled that may have met the row before it moved on.
+            // The session failed in the meantime. The failure may have been written before this
+            // change of the row.
             services.failures().settle(replayId, session.failureCode().orElse(ReplayFailureCode.INTERNAL_ERROR),
                     session.failureDescription().orElse("recording failed before it began"));
             return;
@@ -305,7 +306,7 @@ final class RecordingInitialization {
             this.stage = stage;
         }
 
-        /** What the caller of the start gets; a mistake of the caller and a shutdown stay as they are. */
+        /** The exception for the caller of the start. Wrong arguments and a shutdown are passed on unchanged. */
         private RuntimeException publicForm(ReplayId replayId) {
             return switch (getCause()) {
                 case IllegalArgumentException mistake -> mistake;

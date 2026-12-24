@@ -39,7 +39,7 @@ public interface ReplayMoment {
      * Returns every entity of a recorded world, players included.
      *
      * @param world a recorded world
-     * @return stage completed with the entities; empty when the replay does
+     * @return stage completed with the entities, empty when the replay does
      *         not have the world
      */
     CompletionStage<List<RecordedEntity>> entities(Key world);
@@ -49,7 +49,7 @@ public interface ReplayMoment {
      * content of a chested llama.
      *
      * @param subject a player or an entity of the replay
-     * @return stage completed with the state; empty when the subject was not
+     * @return stage completed with the state, empty when the subject was not
      *         part of the recording at this position
      */
     CompletionStage<Optional<SubjectState>> state(RecordedSubject subject);
@@ -62,7 +62,7 @@ public interface ReplayMoment {
      *
      * @param world the recorded world
      * @param block the block's position
-     * @return stage completed with the state; empty when the recording has no
+     * @return stage completed with the state, empty when the recording has no
      *         such block at this position
      */
     CompletionStage<Optional<SubjectState>> container(Key world, BlockPosition block);

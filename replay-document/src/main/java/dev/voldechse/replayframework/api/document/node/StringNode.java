@@ -9,7 +9,7 @@ import java.util.Objects;
  */
 public record StringNode(String value) implements ValueNode {
 
-    /** Rejects {@code null}; use {@link NullNode} for a missing value. */
+    /** Rejects {@code null}. Use {@link NullNode} for a missing value. */
     public StringNode {
         Objects.requireNonNull(value, "value");
     }

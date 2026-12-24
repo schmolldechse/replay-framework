@@ -34,7 +34,7 @@ public final class PaperConnectionAccessor {
 
     /**
      * Resolves one open Paper player connection for the playback boundary.
-     * The returned handle is a snapshot; callers must still handle a channel
+     * The returned handle is a snapshot. Callers must still handle a channel
      * closing before their event-loop operation runs.
      */
     public ConnectionHandle connectionFor(Player player) {

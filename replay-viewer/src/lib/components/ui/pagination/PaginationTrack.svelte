@@ -139,7 +139,7 @@
 					onkeyup: keyup,
 					onblur: blur
 				}
-			: // The pages already say where one is.
+			: // The pages already show the position.
 				{ "aria-hidden": true })
 	});
 </script>
@@ -231,7 +231,7 @@
 		scale: 1.3;
 	}
 
-	/* An edge stays 3px in the layout; only its target is higher. */
+	/* An edge stays 3px in the layout, only its target is higher. */
 	:global([data-component="pagination-track"][data-variant="edge"]) {
 		width: 100%;
 		margin: 0;

@@ -8,8 +8,8 @@ import java.util.concurrent.ExecutionException;
 
 /**
  * The failures of a recording's writer and the code each one is reported
- * with. The appender, its tracks and its checkpoint barriers throw them;
- * the appender classifies them once, when the writer stops.
+ * with. The appender, its tracks and its checkpoint barriers throw them.
+ * The appender classifies them once, when the writer stops.
  */
 public final class WriterFailures {
 

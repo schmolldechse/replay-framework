@@ -57,7 +57,7 @@ public final class CaptureRouter implements CaptureBridge.PacketSink, AutoClosea
                 sinkFailureHandler, "sinkFailureHandler");
     }
 
-    /** Reports every packet error that fails the active recordings; set once while the runtime is assembled. */
+    /** Reports every packet error that fails the active recordings. Set once while the runtime is assembled. */
     public void observeAborts(Consumer<Throwable> observer) {
         this.abortObserver = Objects.requireNonNull(observer, "observer");
     }
@@ -81,7 +81,7 @@ public final class CaptureRouter implements CaptureBridge.PacketSink, AutoClosea
         }
     }
 
-    /** Removes a sink by session identity; repeated removal is safe. */
+    /** Removes a sink by session identity. Repeated removal is safe. */
     public boolean unregister(RecordingSessionId sessionId) {
         Objects.requireNonNull(sessionId, "sessionId");
         synchronized (registrationLock) {

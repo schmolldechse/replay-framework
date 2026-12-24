@@ -26,7 +26,7 @@ public final class TrackArtifacts {
 
     /**
      * The segments of a track with their time windows, which its index
-     * declares. A track may have no segments; then its index holds only
+     * declares. A track may have no segments. Then its index holds only
      * barrier positions.
      *
      * @param manifest the replay's manifest
@@ -71,7 +71,7 @@ public final class TrackArtifacts {
         return List.copyOf(result);
     }
 
-    /** The checkpoint artifacts by barrier ordinal; they are exactly the barriers the index declares as stored. */
+    /** The checkpoint artifacts by barrier ordinal. They are exactly the barriers the index declares as stored. */
     static Map<Integer, ReplayManifest.ArtifactFile> checkpoints(
             ReplayManifest manifest,
             TrackSpec track,

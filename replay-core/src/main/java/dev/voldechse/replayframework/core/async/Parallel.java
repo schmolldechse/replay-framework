@@ -52,7 +52,7 @@ public final class Parallel {
         return results;
     }
 
-    /** Waits for all threads; an interrupt of the caller is passed on to them, and they are waited for still. */
+    /** Waits for all threads. An interrupt of the caller is passed on to them. */
     private static boolean interruptedWhileJoining(List<Thread> threads) {
         boolean interrupted = false;
         for (Thread thread : threads) {

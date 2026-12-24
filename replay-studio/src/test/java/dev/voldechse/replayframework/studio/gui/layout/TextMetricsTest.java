@@ -39,7 +39,7 @@ class TextMetricsTest {
     @Test
     void cutsATypefaceTextWithItsOwnWidths() {
         TextMetrics.Fitted fitted = TextMetrics.fit(Component.text("Maaaa").font(BRAND), Locale.ROOT, 22, TYPEFACES);
-        // "..." takes 9; M takes 9.6, which is the last that fits in 22
+        // "..." takes 9. M takes 9.6, which is the last that fits in 22
         assertEquals(19, fitted.width());
     }
 }

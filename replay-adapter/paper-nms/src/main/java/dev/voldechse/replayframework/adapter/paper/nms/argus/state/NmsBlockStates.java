@@ -35,7 +35,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
  *
  * <p>A block's state is one {@code block_entity_data} packet with the block
  * entity's complete data, items included. The server sends this packet with
- * less data to clients; the recording keeps the full data and never replays
+ * less data to clients. The recording keeps the full data and never replays
  * it. A half of a double chest also names its other half, so playback can
  * show both as one container. A block that is gone is recorded as a
  * {@code block_update} to air at its position.</p>
@@ -79,7 +79,7 @@ public final class NmsBlockStates {
         return Optional.empty();
     }
 
-    /** Looks at the recorded blocks of one chunk, for Argus; empty when it is not loaded. */
+    /** Looks at the recorded blocks of one chunk, for Argus, empty when it is not loaded. */
     public static Optional<List<BlockSample>> samples(ServerLevel level, int chunkX, int chunkZ) {
         LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
         if (chunk == null) {
@@ -94,7 +94,7 @@ public final class NmsBlockStates {
         return Optional.of(samples);
     }
 
-    /** Looks at one block, for Argus; empty when no recorded block is there or its chunk is not loaded. */
+    /** Looks at one block, for Argus, empty when no recorded block is there or its chunk is not loaded. */
     public static Optional<BlockSample> sample(ServerLevel level, BlockPosition position) {
         LevelChunk chunk = level.getChunkSource().getChunkNow(position.x() >> 4, position.z() >> 4);
         if (chunk == null) {

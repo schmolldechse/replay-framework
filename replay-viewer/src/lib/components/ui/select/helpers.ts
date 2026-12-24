@@ -15,7 +15,7 @@ export function selectedValues(value: SelectValueData): string[] {
 }
 
 /**
- * The value after the user picked `item`; `undefined` as a result means that
+ * The value after the user picked `item`. `undefined` as a result means that
  * nothing changes. `order` keeps a multiple value in the order of the options.
  */
 export function picked(
@@ -35,7 +35,7 @@ export function picked(
 	return { value: next.sort((a, b) => position(a) - position(b)) };
 }
 
-/** The index an arrow, Home or End moves to; `-1` is nothing highlighted. */
+/** The index an arrow, Home or End moves to. `-1` is nothing highlighted. */
 export function targetIndex(key: string, current: number, count: number, loop: boolean): number | undefined {
 	if (count === 0) return undefined;
 	if (key === "Home") return 0;
@@ -51,7 +51,7 @@ const normalized = (text: string) => text.trim().replace(/\s+/g, " ").toLocaleLo
 
 /**
  * The option that `typed` jumps to. The same letter again goes to the next
- * option that starts with it; a longer text stays while it still matches.
+ * option that starts with it. A longer text stays while it still matches.
  */
 export function typeaheadIndex(texts: string[], typed: string, current: number): number | undefined {
 	const letters = [...typed.toLocaleLowerCase()];

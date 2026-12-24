@@ -12,7 +12,7 @@ public record ExpectedPacket(
         boolean checkpointRelevant,
         PlaybackScope playbackScope) {
 
-    /** Belongs to the connection; never recorded. */
+    /** Belongs to the connection, never recorded. */
     public static ExpectedPacket control(String identifier) {
         return new ExpectedPacket(
                 typeName(identifier),
@@ -23,7 +23,7 @@ public record ExpectedPacket(
                 PlaybackScope.UNSAFE);
     }
 
-    /** State; restored by checkpoints unless it belongs to the viewer. */
+    /** State. Restored by checkpoints unless it belongs to the viewer. */
     public static ExpectedPacket stateful(String identifier, PlaybackScope scope) {
         return new ExpectedPacket(
                 typeName(identifier),

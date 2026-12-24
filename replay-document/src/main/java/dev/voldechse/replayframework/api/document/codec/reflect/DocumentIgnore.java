@@ -8,7 +8,7 @@ import java.lang.annotation.Target;
 
 /**
  * Leaves a record component out of a {@link RecordCodec}. It is never
- * written; on reading it gets Java's default: {@code null}, zero,
+ * written. On reading it gets Java's default: {@code null}, zero,
  * {@code false} or an empty {@link java.util.Optional}.
  */
 @Documented

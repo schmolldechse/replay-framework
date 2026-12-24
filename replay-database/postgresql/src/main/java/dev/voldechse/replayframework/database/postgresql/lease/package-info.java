@@ -1,2 +1,2 @@
-/** The leases by which servers say which replays they record. */
+/** The leases that show which server records a replay. */
 package dev.voldechse.replayframework.database.postgresql.lease;

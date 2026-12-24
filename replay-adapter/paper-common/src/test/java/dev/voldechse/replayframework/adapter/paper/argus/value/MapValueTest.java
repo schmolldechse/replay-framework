@@ -24,7 +24,7 @@ class MapValueTest {
         }
     }));
 
-    /** The samples between two looks for maps; none of them finds anything. */
+    /** The samples between two searches for maps. They find nothing. */
     private List<Object> again() {
         for (long tick = 1L; tick < MapValue.SCAN_TICKS; tick++) {
             assertEquals(List.of(), source.sample());

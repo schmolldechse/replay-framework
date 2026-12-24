@@ -61,7 +61,7 @@ public final class RecordingWorkspaces implements LocalReplayData {
         return directories.list();
     }
 
-    /** Deletes the workspace of a replay; nothing when there is none. */
+    /** Deletes the workspace of a replay if there is one. */
     @Override
     public void drop(ReplayId replayId) {
         directories.delete(replayId);

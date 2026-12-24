@@ -14,7 +14,7 @@ import java.util.Objects;
  */
 public record ParseOptions(DuplicateKeys duplicateKeys, boolean allowTrailingData, int maxDepth, long maxLength) {
 
-    /** Rejects duplicates and trailing data; depth 256; no length limit. */
+    /** Rejects duplicates and trailing data. Depth 256. No length limit. */
     public static final ParseOptions DEFAULT = new ParseOptions(DuplicateKeys.REJECT, false, 256, Long.MAX_VALUE);
 
     /** Checks the limits. */

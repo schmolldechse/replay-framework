@@ -89,7 +89,7 @@ public final class Requests {
 
     /**
      * @param value a string of a reply, or {@code null}
-     * @return it as a node; {@code null} stays {@code null} in the reply
+     * @return it as a node, {@code null} stays {@code null} in the reply
      */
     public static Node string(String value) {
         return value == null ? NullNode.INSTANCE : StringNode.of(value);

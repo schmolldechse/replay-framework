@@ -58,7 +58,7 @@ public final class CacheEntryLease implements AutoCloseable {
         return fetched;
     }
 
-    /** Releases the lease once; repeated calls are no-ops. */
+    /** Releases the lease once. Repeated calls are no-ops. */
     @Override
     public void close() {
         if (closed.compareAndSet(false, true)) {

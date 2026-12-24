@@ -35,7 +35,7 @@ import java.util.Objects;
  * Builds and atomically publishes a replay artifact set.
  *
  * <p>The manifest is the commit marker. All replay files are uploaded, a few at a time, from the
- * sealed files of the recording; then {@code manifest.json} is uploaded, and only then is the
+ * sealed files of the recording. Then {@code manifest.json} is uploaded, and only then is the
  * opaque storage staging handle published. After a failure {@link ReplayStorage#publish} is never
  * called.</p>
  *
@@ -103,7 +103,7 @@ public final class ReplayArtifactPublisher {
      * @param storage the storage of the store the replay was placed in
      * @param request immutable replay publication input
      * @return the published manifest and its digest
-     * @throws IOException when a file could not be read or the storage failed; the replay is not
+     * @throws IOException when a file could not be read or the storage failed, the replay is not
      *     published then
      */
     public PublishedReplay publish(ReplayStorage storage, PublishRequest request) throws IOException {
@@ -119,8 +119,8 @@ public final class ReplayArtifactPublisher {
 
     /**
      * A replay whose manifest is already published was committed by an earlier attempt whose caller
-     * did not learn of it; it is not uploaded again. Whatever else an earlier attempt left behind is
-     * removed first, so a retry starts from a clean staging area.
+     * did not learn of it. It is not uploaded again. Other files of an earlier attempt are removed
+     * first.
      */
     private PublishedReplay publishInto(ReplayStorage storage, Path work, PublishRequest request)
             throws IOException {
@@ -268,7 +268,7 @@ public final class ReplayArtifactPublisher {
      * @param spec the track
      * @param indexFile its index
      * @param segmentFiles its segments in playback order
-     * @param checkpointFiles its checkpoint files by barrier ordinal; a barrier at which the track
+     * @param checkpointFiles its checkpoint files by barrier ordinal, a barrier at which the track
      *     had no content has none
      */
     public record TrackFiles(
@@ -316,7 +316,7 @@ public final class ReplayArtifactPublisher {
      * @param payloadVersion adapter payload version
      * @param durationNanos recorded replay duration
      * @param barriers the shared checkpoint barrier timeline
-     * @param tracks the replay's tracks with their files; at least one
+     * @param tracks the replay's tracks with their files, at least one
      * @param featureFiles files of optional features, such as {@code diagnostics.json}
      */
     public record PublishRequest(

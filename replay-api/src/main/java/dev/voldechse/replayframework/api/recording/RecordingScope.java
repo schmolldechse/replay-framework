@@ -10,10 +10,9 @@ import net.kyori.adventure.key.Key;
 /**
  * Immutable criteria describing which part of the server a recording covers.
  *
- * <p>Regions are recorded whether anybody is there or not. A scope that names
- * worlds, or nothing at all, follows its players: the recording holds what is
- * around them, and nothing of a world while none of them is in it. This
- * object never touches Paper worlds or chunks.</p>
+ * <p>Regions are recorded whether anybody is there or not. A scope with worlds, or an empty scope,
+ * follows its players. The recording contains their surroundings, and nothing of a world without
+ * one of these players. This object never touches Paper worlds or chunks.</p>
  */
 public final class RecordingScope {
     private final Set<Key> worlds;

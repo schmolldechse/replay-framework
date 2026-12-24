@@ -13,7 +13,7 @@ import java.util.OptionalInt;
  */
 public interface ServerProbe {
 
-    /** A probe that knows nothing; diagnostics then contain no load data. */
+    /** A probe without data. Diagnostics then contain no load data. */
     ServerProbe NONE = new ServerProbe() {
         @Override
         public ServerInfo info() {

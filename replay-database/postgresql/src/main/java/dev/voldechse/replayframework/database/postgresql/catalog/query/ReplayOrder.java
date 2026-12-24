@@ -43,7 +43,7 @@ public final class ReplayOrder {
     /**
      * The order of a query.
      *
-     * @throws IllegalStateException when nobody has registered a key of the query
+     * @throws IllegalStateException when a key of the query is not registered
      * @throws IllegalArgumentException when values of a key have no order
      */
     public static ReplayOrder of(ReplayQuery query, MetadataRegistry registry) {

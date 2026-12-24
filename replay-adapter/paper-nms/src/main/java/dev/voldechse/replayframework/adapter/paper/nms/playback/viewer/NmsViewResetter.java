@@ -173,13 +173,12 @@ public final class NmsViewResetter implements ViewResetter {
     /**
      * Removes what the replay added to the client when the playback ends.
      *
-     * <p>Only state whose identity belongs to the replay is removed: boss
-     * bars and tab-list entries carry replay UUIDs, entities and block cracks
-     * replay entity IDs. They survive a world change of the viewer and would
-     * otherwise stay after leaving. Chunks are left alone: their positions
-     * are not replay-owned, and an integration that moves the viewer back
-     * before closing would lose the live chunks at the same positions. The
-     * world change the integration performs replaces them anyway.</p>
+     * <p>Only state whose identity belongs to the replay is removed: boss bars and tab-list entries
+     * carry replay UUIDs, entities and block cracks replay entity IDs. They survive a world change
+     * of the viewer and would otherwise stay after leaving. Chunks are not unloaded. Their
+     * positions do not belong to the replay, and an integration that moves the viewer back before
+     * closing would lose the live chunks at the same positions. They are replaced when the viewer
+     * changes the world.</p>
      */
     @Override
     public void detach() {
@@ -189,10 +188,9 @@ public final class NmsViewResetter implements ViewResetter {
         addBossBarRemovals(packets);
         addTabListRemoval(packets);
         addScoreboardRemovals(packets);
-        // The replay set the viewer's ticking, left its clocks counting at the
-        // replay's pace and may have set its simulation distance; the live
-        // server only sends these again when they change, and a world change
-        // does not.
+        // The replay has changed the ticking, the clocks and possibly the simulation distance of
+        // the client. The live server only sends them again when they change, and not after a
+        // change of the world.
         packets.addAll(liveState.get());
         write(packets);
     }
@@ -260,7 +258,7 @@ public final class NmsViewResetter implements ViewResetter {
             }
         } catch (ReflectiveOperationException ignored) {
             // Packet families without a stable entity accessor do not create
-            // a tracked removal entry; they remain replay-valid packets.
+            // a tracked removal entry. They remain replay-valid packets.
         }
     }
 

@@ -29,7 +29,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Internal session implementation shared by the public handle and one router
- * sink. All mutable state belongs to this session instance; overlapping
+ * sink. All mutable state belongs to this session instance. Overlapping
  * sessions never share queue, status, metric or failure references.
  */
 public final class DefaultRecordingSession implements RecordingSession, CaptureSink {
@@ -253,7 +253,7 @@ public final class DefaultRecordingSession implements RecordingSession, CaptureS
 
     /**
      * Lets this sink accept packets. The recording begins later, with its
-     * first checkpoint; see {@link #begin}.
+     * first checkpoint. See {@link #begin}.
      */
     void activate() {
         if (!status.compareAndSet(RecordingStatus.INITIALIZING, RecordingStatus.RECORDING)) {
@@ -431,7 +431,7 @@ public final class DefaultRecordingSession implements RecordingSession, CaptureS
         begun = true;
     }
 
-    /** Whether the recording has begun; before that nobody was told that it records. */
+    /** Whether the recording has begun. Before that the start is not yet reported. */
     boolean begun() {
         return begun;
     }

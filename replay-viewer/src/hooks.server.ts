@@ -1,6 +1,6 @@
 import type { Handle, HandleServerError } from "@sveltejs/kit/hooks";
 
-/** Headers every response carries; the content security policy comes from the config. */
+/** Headers every response carries. The content security policy comes from the config. */
 export const handle: Handle = async ({ event, resolve }) => {
 	const response = await resolve(event);
 	response.headers.set("Referrer-Policy", "no-referrer");

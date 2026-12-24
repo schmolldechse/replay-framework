@@ -235,7 +235,7 @@ final class BossEventPacketDefinition extends RebuildingPacketDefinition<
         }
     }
 
-    /** Argus reads the bars themselves; what a player is sent is that player's view. */
+    /** Argus reads the bars themselves. What a player is sent is that player's view. */
     @Override
     public RecipientCopies recipientCopies() {
         return RecipientCopies.deliveredByScene();

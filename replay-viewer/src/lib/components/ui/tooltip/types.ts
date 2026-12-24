@@ -49,7 +49,7 @@ export interface TooltipRootProps<Payload> extends TooltipOptions {
 }
 
 export interface TooltipTriggerProps<Payload> extends Omit<HTMLButtonAttributes, "children" | "class" | "disabled"> {
-	/** No tooltip from this trigger; the button itself stays usable. */
+	/** No tooltip from this trigger. The button itself stays usable. */
 	disabled?: boolean;
 	payload?: Payload;
 	tether?: TooltipTether<Payload>;

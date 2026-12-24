@@ -21,7 +21,7 @@ import java.util.function.Supplier;
  * The merged scene of one watch in one world: its eyes, their reference
  * counts and the world's sampled values.
  *
- * <p>Not thread-safe; used on the server thread only.</p>
+ * <p>Not thread-safe. Used on the server thread only.</p>
  */
 public final class WorldScene {
 
@@ -68,7 +68,7 @@ public final class WorldScene {
         return eyeId;
     }
 
-    /** Moves an eye; its view follows on the next ticks. */
+    /** Moves an eye. Its view follows on the next ticks. */
     public void moveEye(UUID eyeId, double x, double y, double z) {
         OpenEye open = eyes.get(eyeId);
         if (open == null) {
@@ -108,7 +108,7 @@ public final class WorldScene {
         new ArrayList<>(eyes.keySet()).forEach(this::closeEye);
     }
 
-    /** Closes every eye without publishing anything; for shutdown. */
+    /** Closes every eye without publishing anything, for shutdown. */
     public void closeQuietly() {
         for (OpenEye open : eyes.values()) {
             try {
@@ -136,7 +136,7 @@ public final class WorldScene {
         sink.publish(observationId, sceneId, world, packet);
     }
 
-    /** Entry point for every packet an eye receives; must not throw into the server. */
+    /** Entry point for every packet an eye receives. Must not throw into the server. */
     private void observe(UUID eye, Object packet) {
         if (services.closed().getAsBoolean()) {
             return;

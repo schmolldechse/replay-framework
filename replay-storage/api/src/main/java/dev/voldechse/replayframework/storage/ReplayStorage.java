@@ -22,7 +22,7 @@ public interface ReplayStorage {
     /**
      * Reads the identity the store carries.
      *
-     * @return the identity; empty as long as no replay was ever put into the store
+     * @return the identity, empty as long as no replay was ever put into the store
      * @throws IOException when the store could not be asked, or its identity is damaged
      */
     Optional<StoreId> identity() throws IOException;
@@ -65,7 +65,7 @@ public interface ReplayStorage {
      *
      * @param replayId published replay identity
      * @param key source artifact key
-     * @param range optional range; empty requests the complete artifact
+     * @param range optional range, empty requests the complete artifact
      * @param target local destination path outside the backend root
      * @return path of the atomically completed target
      */
@@ -86,7 +86,7 @@ public interface ReplayStorage {
      */
     void delete(ReplayId replayId) throws IOException;
 
-    /** Ends the use of the backend once what is running has finished; nothing may be started afterwards. */
+    /** Ends the use of the backend once what is running has finished. Nothing may be started afterwards. */
     default void close() throws IOException {
     }
 }

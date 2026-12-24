@@ -19,8 +19,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
- * Opens sessions at the relay, whatever protocol they speak, and ends them
- * all when the server stops.
+ * Opens sessions at the relay for all protocols and ends them when the server stops.
  */
 public final class RelaySessions implements LocalReplayData, AutoCloseable {
 
@@ -50,7 +49,7 @@ public final class RelaySessions implements LocalReplayData, AutoCloseable {
     /**
      * Creates the sessions.
      *
-     * @param access the relay and viewer; empty when none is configured
+     * @param access the relay and viewer, empty when none is configured
      * @param callbacks executor on which listeners are called
      */
     public RelaySessions(Optional<Access> access, Executor callbacks) {
@@ -74,7 +73,7 @@ public final class RelaySessions implements LocalReplayData, AutoCloseable {
      * Opens a session.
      *
      * @param replayId the replay of the session
-     * @param protocol what its browsers can ask for; closed when the session
+     * @param protocol what its browsers can ask for, closed when the session
      *                 ends, or at once when none can be opened
      * @param lifetime when the unused session ends
      * @param listener told about browsers

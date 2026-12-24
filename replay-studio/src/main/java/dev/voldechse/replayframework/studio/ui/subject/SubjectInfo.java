@@ -15,7 +15,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.potion.PotionEffect;
 
-/** What a subject wears, and the details worth a glance at it. */
+/** The equipment and the most important details of a subject. */
 final class SubjectInfo {
     /** Where the info item lies in the first row. */
     static final int SLOT = 8;

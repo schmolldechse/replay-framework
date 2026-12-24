@@ -8,11 +8,9 @@ import java.util.Arrays;
  * Measurements of the last minute, for distributions over the last 10
  * seconds and the last minute.
  *
- * <p>A ring of {@value #CAPACITY} samples; when more arrive within a
- * minute, the oldest drop out first, so a window then holds the latest
- * {@value #CAPACITY} samples. That keeps the distribution of the recent
- * past, but not a count: rates use {@link SecondCounter}. Adding is constant time; a distribution is computed only
- * when asked for. Thread-safe.</p>
+ * <p>Holds the latest {@value #CAPACITY} samples. If more arrive within a minute, the oldest are dropped. The
+ * number of samples is therefore no count, and rates use {@link SecondCounter}. A distribution is only computed on
+ * request. Thread-safe.</p>
  */
 final class RollingWindow {
 

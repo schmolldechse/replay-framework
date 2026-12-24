@@ -3,12 +3,11 @@ package dev.voldechse.replayframework.hook.event;
 import java.util.Collection;
 
 /**
- * Something the server is about to do or has just done, reported by the lines
- * the agent inserts into it.
+ * An action of the server, reported by the calls that the agent inserts.
  *
  * <p>The agent's jar is on the bootstrap class path, where the server's classes
  * and the plugin see the same class. An event therefore knows JDK types only
- * and holds the server's own objects as they are; the adapter of a version
+ * and holds the server's own objects as they are. The adapter of a version
  * knows what they are. The events are reported on the thread the server does
  * it on.</p>
  */
@@ -26,7 +25,7 @@ public sealed interface ServerEvent {
     record SentToTrackers(Object entity, Object packet) implements ServerEvent {
     }
 
-    /** A boss bar a player is about to be shown; every kind of bar is reported. */
+    /** A boss bar a player is about to be shown. Every kind of bar is reported. */
     record BossBarShown(Object bar) implements ServerEvent {
     }
 

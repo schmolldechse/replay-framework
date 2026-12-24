@@ -35,7 +35,10 @@ import java.util.stream.Stream;
  */
 public final class ReplayStores {
     private static final System.Logger LOGGER = System.getLogger(ReplayStores.class.getName());
-    /** How long a list waits for stores that have to be asked; a silent server takes far longer to fail. */
+    /**
+     * How long a list waits for the answers of the stores. A connection to a server that does not
+     * answer fails much later.
+     */
     private static final Duration LIST_PATIENCE = Duration.ofSeconds(1);
 
     private final List<StoreContact> stores;
@@ -141,7 +144,7 @@ public final class ReplayStores {
             CompletableFuture.allOf(answers.toArray(CompletableFuture[]::new))
                     .get(Math.max(0L, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
         } catch (TimeoutException late) {
-            // Judged by the answer before; the question stays out.
+            // Uses the previous answer. The question is still running.
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         } catch (ExecutionException impossible) {
@@ -172,7 +175,7 @@ public final class ReplayStores {
         }
     }
 
-    /** Ends the use of every store; one that fails does not keep the others open. */
+    /** Ends the use of every store. One that fails does not keep the others open. */
     public void close() throws IOException {
         IOException failure = null;
         for (StoreContact store : stores) {

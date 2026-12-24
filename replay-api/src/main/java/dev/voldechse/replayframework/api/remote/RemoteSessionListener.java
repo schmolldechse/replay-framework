@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.api.remote;
 
-/** Told about the browsers of a session. */
+/** Receives the browsers of a session. */
 @FunctionalInterface
 public interface RemoteSessionListener {
 

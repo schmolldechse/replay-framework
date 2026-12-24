@@ -10,7 +10,7 @@ package dev.voldechse.replayframework.format.index;
  *
  * @param segmentOrdinal segment containing the first frame after the barrier
  * @param frameOffset offset of that frame in the uncompressed segment body
- * @param checkpointStored whether the barrier has a checkpoint artifact; a
+ * @param checkpointStored whether the barrier has a checkpoint artifact, a
  *     track without content at the barrier has none, and its state there is
  *     empty
  */

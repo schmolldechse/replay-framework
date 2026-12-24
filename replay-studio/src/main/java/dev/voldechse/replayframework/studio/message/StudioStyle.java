@@ -9,14 +9,13 @@ import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.text.minimessage.tag.standard.StandardTags;
 
 /**
- * Every color of Replay Studio, as tags named after their meaning. The
- * language bundles use these tags and no colors of their own; Java sets no
- * colors at all.
+ * Every color of Replay Studio, as tags named after their meaning. The language bundles use these tags and
+ * no colors of their own.
  *
  * <table>
  * <caption>Tags</caption>
  * <tr><td>{@code <prefix>}</td><td>starts a chat message</td></tr>
- * <tr><td>{@code <highlight>}</td><td>the one thing to look at, such as a command</td></tr>
+ * <tr><td>{@code <highlight>}</td><td>the most important part, such as a command</td></tr>
  * <tr><td>{@code <muted>}</td><td>asides and labels</td></tr>
  * <tr><td>{@code <success>}, {@code <warning>}, {@code <error>}</td><td>a word that tells a state</td></tr>
  * <tr><td>{@code <button>}</td><td>something to click</td></tr>

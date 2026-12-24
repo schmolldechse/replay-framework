@@ -14,7 +14,7 @@ public abstract class BorderValue<P> implements WatchValue<BorderValue.Reading<P
     /**
      * @param gameTime the game time of the reading
      * @param targetSize the size the border has or moves to
-     * @param remainingTicks ticks until it reaches that size; zero when it stands
+     * @param remainingTicks ticks until it reaches that size, zero when it stands
      * @param packet sets a client to exactly this reading
      */
     public record Reading<P>(

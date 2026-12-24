@@ -15,10 +15,10 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
- * The Paper adapter: who it is, how it records, and how it reads a replay.
+ * The Paper adapter with its description, its recording and its reading of replays.
  *
  * <p>It does not install a network handler, prepare a world or manage a player
- * state; the surrounding runtime does that.</p>
+ * state. The surrounding runtime does that.</p>
  */
 public final class NmsReplayAdapter implements ReplayAdapter {
 

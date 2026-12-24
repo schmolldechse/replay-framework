@@ -11,7 +11,7 @@ public interface RecordingResumption {
      *
      * @param replayId the replay
      * @param workspace the workspace of the replay
-     * @return whether a publication was started; it goes on in the background
+     * @return whether a publication was started, it goes on in the background
      */
     boolean resume(ReplayId replayId, Path workspace);
 }

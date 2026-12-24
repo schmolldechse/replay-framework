@@ -26,7 +26,7 @@ import net.minecraft.network.protocol.status.StatusProtocols;
  *
  * <p>All NMS access is deliberately kept in this class. The Paper packet registry
  * exposes stable {@code PacketType} identifiers and numeric positions through its
- * {@code ProtocolInfo.Details} visitor; those values form the adapter type name
+ * {@code ProtocolInfo.Details} visitor. Those values form the adapter type name
  * without retaining a Paper packet object.</p>
  */
 public final class NmsProtocolIntrospector {

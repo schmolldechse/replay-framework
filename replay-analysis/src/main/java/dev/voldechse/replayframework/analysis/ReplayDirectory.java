@@ -108,7 +108,7 @@ public final class ReplayDirectory {
     }
 
     /**
-     * The index file of a track; the manifest guarantees exactly one.
+     * The index file of a track. The manifest guarantees exactly one.
      *
      * @param track a track of the manifest
      * @return its index
@@ -135,7 +135,7 @@ public final class ReplayDirectory {
 
     /**
      * A segment or checkpoint file with the ordinal from its name
-     * ({@code 00000003.segment} is ordinal 3); {@code -1} for a name
+     * ({@code 00000003.segment} is ordinal 3), {@code -1} for a name
      * without a number.
      *
      * @param ordinal ordinal from the file name

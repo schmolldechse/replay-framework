@@ -7,20 +7,17 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Where a published report went. A report is either in the report store,
- * and {@link #link()} opens it, or in a file that the viewer opens with
- * {@link #key()}.
+ * Where a published report went. {@link #link()} opens a report in the report store. A report file
+ * is opened in the viewer with {@link #key()}.
  *
  * @param kind what the report describes
  * @param replayId the replay it is about
  * @param location where it is stored, without the key: the store's ID or the
  *                 file path. Safe to log.
- * @param key the key that decrypts it. Secret: whoever has it and the report
- *            reads it, so it must not be logged.
- * @param link with a report in the store, the viewer link that opens it,
- *             which contains the key; with a file, the viewer's address when
- *             one is configured
- * @param file the report file; empty for a report in the store
+ * @param key the key that decrypts it. It is secret and must not be logged.
+ * @param link with a report in the store, the viewer link that opens it, which contains the key.
+ *             For a file it is the address of the viewer, if one is configured
+ * @param file the report file, empty for a report in the store
  * @param uploadFailure why the upload failed, when the report was written to
  *                      a file instead
  */

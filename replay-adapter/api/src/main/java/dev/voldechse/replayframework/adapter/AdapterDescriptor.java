@@ -9,7 +9,7 @@ import java.util.Set;
  *
  * @param adapterId stable adapter identifier, such as {@code paper-26.2}
  * @param protocolVersion Minecraft protocol version of the running server
- * @param payloadVersion how this adapter encodes checkpoints and packets;
+ * @param payloadVersion how this adapter encodes checkpoints and packets,
  *                       raised when a change would make older replays play wrongly
  * @param numbers what the numbers in the packets of this server mean
  * @param oldestPlayablePayloadVersion the oldest payload version this adapter still plays
@@ -54,11 +54,10 @@ public record AdapterDescriptor(
     /**
      * Whether this adapter plays recordings of the given protocol version.
      *
-     * <p>The numbers of items, blocks and everything else that comes with the
-     * Minecraft version are those of the protocol. A server with the same
-     * protocol reads them the same way; with another one, as after some
-     * hotfixes, only a test can tell. The numbers that a data pack changes are
-     * named by the replay itself.</p>
+     * <p>The numbers of items, blocks and everything else that comes with the Minecraft version are
+     * those of the protocol. A server with the same protocol reads them the same way. For another
+     * protocol, for example after a hotfix, this has to be tested. The replay contains names for
+     * the numbers that depend on data packs.</p>
      */
     public boolean playsProtocol(int version) {
         return version == protocolVersion

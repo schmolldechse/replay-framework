@@ -3,7 +3,7 @@
 #
 # The viewer listens on 127.0.0.1:8080 over plain http. Browsers decrypt only on
 # https and localhost, so for other machines put your proxy with a certificate in
-# front (README, "https"). The Minecraft server needs two addresses in its
+# front (docs/installation.md). The Minecraft server needs two addresses in its
 # config.json, and the token in a file beside it:
 #
 #   "viewerUrl": "https://replay-viewer.example.org",

@@ -39,11 +39,10 @@ import java.util.function.LongSupplier;
 import net.kyori.adventure.key.Key;
 
 /**
- * What one editor session works on: the metadata of a replay, the open
- * proposal and what became of earlier ones. Custom values travel as JSON
- * text, so a browser does not round large numbers.
+ * What one editor session works on: the metadata of a replay, the open proposal and the outcome of
+ * earlier ones. Custom values travel as JSON text, so a browser does not round large numbers.
  *
- * <p>Thread safe. What reads or writes the catalog blocks; futures are never
+ * <p>Thread safe. What reads or writes the catalog blocks. Futures are never
  * completed while the desk is locked.</p>
  */
 final class MetadataDesk {
@@ -92,7 +91,7 @@ final class MetadataDesk {
             Set<String> remove) {
     }
 
-    /** What became of a proposal; the revision only when it was applied. */
+    /** The outcome of a proposal. The revision is only set if it was applied. */
     record Resolution(Outcome outcome, OptionalLong revision) {
 
         static Resolution of(Outcome outcome) {
@@ -173,7 +172,7 @@ final class MetadataDesk {
         }
     }
 
-    /** Revisions below {@code before}, newest first; the last page ends with revision zero. */
+    /** Revisions below {@code before}, newest first. The last page ends with revision zero. */
     History history(OptionalLong before) {
         List<Revision> page = new ArrayList<>();
         long characters = 0;
@@ -209,7 +208,7 @@ final class MetadataDesk {
         return Optional.ofNullable(matching(code)).map(Pending::proposal);
     }
 
-    /** Writes the open proposal; its code is used up, whatever comes of it. */
+    /** Writes the open proposal. Its code cannot be used again, even if writing fails. */
     ReplayMetadata apply(String code) throws IOException {
         Pending taken;
         synchronized (this) {
@@ -247,7 +246,7 @@ final class MetadataDesk {
         return true;
     }
 
-    /** What becomes of a proposal; answers once that is known. */
+    /** The outcome of a proposal. Completes when it is decided. */
     synchronized CompletionStage<Resolution> outcome(String code) {
         String wanted = canonical(code);
         Resolution known = resolved.get(wanted);
@@ -263,7 +262,7 @@ final class MetadataDesk {
         return answer;
     }
 
-    /** Voids every code. Nobody is answered: the session is over. */
+    /** Voids every code. The session is over, so there is no answer. */
     synchronized void close() {
         closed = true;
         pending = null;

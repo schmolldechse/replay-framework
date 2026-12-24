@@ -15,7 +15,7 @@ import net.minecraft.world.level.storage.LevelData;
  * Complete read/rewrite/rebuild contract for {@code minecraft:set_default_spawn_position}.
  *
  * <p>Paper carries dimension-scoped spawn position and orientation in
- * {@link LevelData.RespawnData}; preserve all four parts as checkpointed scene
+ * {@link LevelData.RespawnData}. Preserve all four parts as checkpointed scene
  * state.</p>
  */
 final class SetDefaultSpawnPositionPacketDefinition extends RebuildingPacketDefinition<

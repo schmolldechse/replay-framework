@@ -1,5 +1,5 @@
 /**
- * What a track is, whatever its type: its key, its ID and its description.
+ * What all tracks have: a key, an ID and a description.
  *
  * <p>{@code type} holds the track types of this framework, {@code subject}
  * what a subject track belongs to. Nothing in this package knows them.</p>

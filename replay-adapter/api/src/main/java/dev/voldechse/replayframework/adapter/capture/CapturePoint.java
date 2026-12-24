@@ -5,7 +5,7 @@ package dev.voldechse.replayframework.adapter.capture;
  * allocated by one source and never repeat, so they order events and
  * checkpoint windows against each other.
  *
- * @param captureTimeNanos monotonic capture time; it may be negative, as
+ * @param captureTimeNanos monotonic capture time, it may be negative, as
  *                         {@link System#nanoTime()} permits
  * @param serverTick the server tick
  * @param sequence the position within the server tick

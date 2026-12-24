@@ -96,7 +96,7 @@ final class PlayerChatPacketDefinition
     /**
      * Recorded only when every online player received it, so a whisper or a
      * message to a group never becomes scene data. Index and packed signatures
-     * are per recipient; sender, its message index, the chat type and the
+     * are per recipient. Sender, its message index, the chat type and the
      * signed body name the message. The chat type tells the two sides of a
      * whisper apart.
      */

@@ -70,7 +70,7 @@ public final class S3ReplayStorage implements ReplayStorage {
     private final Path forbiddenTargetRoot;
     private final ConcurrentHashMap<ReplayId, ReplayHandle> activeHandles =
             new ConcurrentHashMap<>();
-    /** Every operation holds the read lock; closing takes the write lock, so it waits for them. */
+    /** Every operation holds the read lock. Closing takes the write lock, so it waits for them. */
     private final ReentrantReadWriteLock operations = new ReentrantReadWriteLock();
     private boolean closed;
 
@@ -456,7 +456,7 @@ public final class S3ReplayStorage implements ReplayStorage {
         }
     }
 
-    /** Sends a request; interrupting the caller ends it the way the storage contract says. */
+    /** Sends a request. Interrupting the caller ends it the way the storage contract says. */
     private static <T> T request(Operation<T> request) throws IOException {
         try {
             return request.run();
@@ -503,7 +503,7 @@ public final class S3ReplayStorage implements ReplayStorage {
     private static final class ReplayHandle implements StagingReplay {
         private final S3ReplayStorage owner;
         private final ReplayId replayId;
-        /** Uploads share it; staging, publishing and deleting have it alone. */
+        /** Uploads share it. Staging, publishing and deleting use it exclusively. */
         private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
         private StorageState state = StorageState.OPEN;
 

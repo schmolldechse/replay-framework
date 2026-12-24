@@ -9,11 +9,10 @@ import net.kyori.adventure.key.Key;
 /**
  * Namespaced, typed definition of one custom replay metadata field.
  *
- * <p>A key states what it stores as a {@link ValueType}, which may be a
- * whole tree such as {@code List<Round>} or a record with nested records,
- * lists and maps. Its {@link Codec} turns values into the stored JSON and
- * back; without one, the codec is derived from the type by
- * {@link TypeCodecs#standard()}.</p>
+ * <p>A key states what it stores as a {@link ValueType}, which may be a whole tree such as {@code
+ * List<Round>} or a record with nested records, lists and maps. Its {@link Codec} converts values
+ * to the stored JSON and back. Without a codec one is derived from the type by {@link
+ * TypeCodecs#standard()}.</p>
  *
  * <pre>{@code
  * record Round(int number, String winner, List<Kill> kills) {}
@@ -100,7 +99,7 @@ public interface ReplayMetadataKey<T> {
      * Creates a key of a type without type arguments, with its own codec.
      *
      * @param key namespaced field key
-     * @param type what the field stores; primitives are boxed
+     * @param type the type of the value. Primitive types are boxed
      * @param codec type-specific codec
      * @param queryCapabilities supported query operations
      * @param <T> Java value type
@@ -118,7 +117,7 @@ public interface ReplayMetadataKey<T> {
      * Creates a key of a type without type arguments, with a derived codec.
      *
      * @param key namespaced field key
-     * @param type what the field stores; primitives are boxed
+     * @param type the type of the value. Primitive types are boxed
      * @param queryCapabilities supported query operations
      * @param <T> Java value type
      * @return metadata key definition

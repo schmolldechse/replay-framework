@@ -32,7 +32,6 @@ public final class PacketPayload {
         return new PacketPayload(Objects.requireNonNull(bytes, "bytes"));
     }
 
-    /** The length in bytes. */
     public int length() {
         return bytes.length;
     }

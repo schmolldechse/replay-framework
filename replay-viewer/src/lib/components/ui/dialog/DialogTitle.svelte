@@ -37,7 +37,7 @@
 {/if}
 
 <style>
-	/* The head of the dialog; the room at the end is for the cross. */
+	/* The head of the dialog. The room at the end is for the cross. */
 	:global([data-component="dialog-title"]) {
 		display: flex;
 		min-height: 52px;

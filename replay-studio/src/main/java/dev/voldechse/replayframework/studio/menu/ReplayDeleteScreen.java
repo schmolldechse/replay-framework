@@ -21,7 +21,7 @@ import static dev.voldechse.replayframework.studio.menu.MenuText.INK;
 import static dev.voldechse.replayframework.studio.menu.MenuText.MUTED;
 import static dev.voldechse.replayframework.studio.menu.MenuText.key;
 
-/** Asks before a replay is deleted for good. */
+/** Asks before a replay is deleted permanently. */
 final class ReplayDeleteScreen implements Screen<Boolean> {
 
     private final ReplayMenus menus;

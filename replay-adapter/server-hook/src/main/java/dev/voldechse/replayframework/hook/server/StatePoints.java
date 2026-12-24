@@ -9,7 +9,7 @@ import dev.voldechse.replayframework.hook.point.HookPoint;
 import dev.voldechse.replayframework.hook.point.ServerMethod;
 import java.util.List;
 
-/** Where the server changes state that it tells nobody, or only the player it concerns. */
+/** Where the server changes state that it does not send, or only sends to the player concerned. */
 final class StatePoints {
 
     private static final String ENTITY = "net/minecraft/world/entity/Entity";

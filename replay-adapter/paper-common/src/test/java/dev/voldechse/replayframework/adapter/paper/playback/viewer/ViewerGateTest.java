@@ -159,7 +159,7 @@ class ViewerGateTest {
         channel.finishAndReleaseAll();
     }
 
-    /** A gate whose registry holds these descriptors; test packets are classified by their ID. */
+    /** A gate whose registry holds these descriptors. Test packets are classified by their ID. */
     private ViewerGate gate(PacketDescriptor... descriptors) {
         PacketRegistry registry = PacketRegistry.of(List.of(descriptors));
         return new ViewerGate(

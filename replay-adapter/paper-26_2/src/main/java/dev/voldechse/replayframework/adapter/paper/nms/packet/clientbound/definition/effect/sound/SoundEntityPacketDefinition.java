@@ -119,7 +119,7 @@ final class SoundEntityPacketDefinition extends RebuildingPacketDefinition<
         }
     }
 
-    /** The server hands it to a path the hook watches; the hook is the source. */
+    /** The server hands it to a path the hook watches. The hook is the source. */
     @Override
     public RecipientCopies recipientCopies() {
         return RecipientCopies.sentByServer();

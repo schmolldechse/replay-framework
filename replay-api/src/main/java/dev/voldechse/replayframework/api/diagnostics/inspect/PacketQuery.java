@@ -10,8 +10,8 @@ import java.util.Set;
  * @param track track ID
  * @param fromNanos recording time of the first packet, inclusive
  * @param toNanos recording time after the last packet, exclusive
- * @param packetIds packet types to list; empty lists every type
- * @param resumeAt the next position of the previous page; empty for the first page
+ * @param packetIds packet types to list, empty lists every type
+ * @param resumeAt the next position of the previous page, empty for the first page
  * @param limit most packets of a page, up to {@value #MAX_LIMIT}
  */
 public record PacketQuery(

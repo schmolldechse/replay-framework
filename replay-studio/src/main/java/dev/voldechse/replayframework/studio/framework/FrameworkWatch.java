@@ -13,10 +13,9 @@ import org.bukkit.plugin.Plugin;
 /**
  * Tells Studio when the framework is ready and when it goes.
  *
- * <p>The framework publishes its service some time after it was enabled, or
- * disables itself when it cannot run on this server. Its classes are gone once
- * it is disabled, so Studio cannot ask for the service again and again: it has
- * to be told, and close what uses the framework while the classes are there.</p>
+ * <p>The framework publishes its service some time after it was enabled, or disables itself when it
+ * cannot run on this server. Its classes are unloaded when it is disabled. Studio therefore has to
+ * be notified and to close everything that uses the framework before that.</p>
  */
 public final class FrameworkWatch implements Listener {
 
@@ -39,7 +38,7 @@ public final class FrameworkWatch implements Listener {
         this.gone = Objects.requireNonNull(gone, "gone");
     }
 
-    /** Begins to watch; reports at once what already happened. Called on the server thread. */
+    /** Begins to watch. Reports at once what already happened. Called on the server thread. */
     public void start() {
         Server server = studio.getServer();
         if (!server.getPluginManager().isPluginEnabled(FRAMEWORK)) {

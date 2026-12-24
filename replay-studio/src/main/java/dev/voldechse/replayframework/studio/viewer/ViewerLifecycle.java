@@ -314,7 +314,7 @@ public final class ViewerLifecycle {
         PlaybackRequest request = PlaybackRequest.builder(configuration.replayDefaults())
                 .replay(entry.replayId())
                 .viewer(player)
-                // The playback names the recorded world it starts in; the viewer
+                // The playback names the recorded world it starts in. The viewer
                 // world is created in that dimension, not guessed before.
                 .observerPlacement(ObserverPlacement.automatic(
                         recorded -> onMain(() -> worlds.forDimension(entry.viewerId(), recorded))))
@@ -363,7 +363,7 @@ public final class ViewerLifecycle {
                         ViewerSessionRegistry.State.ACTIVE)) {
             try {
                 registry.attachPlayback(entry, session);
-                // Also reports a playback that ended on its own; see onPlaybackCompleted.
+                // Also called for a playback that ended by itself, see onPlaybackCompleted.
                 session.completion().thenAccept(this::onPlaybackCompleted);
                 session.play();
                 entry.openResult().complete(session);
@@ -381,11 +381,10 @@ public final class ViewerLifecycle {
     }
 
     /**
-     * A playback ended without this lifecycle closing it: the viewer left the
-     * server, the framework stopped, playback failed, or somebody deleted the
-     * replay. For the first two the framework calls this synchronously on the
-     * server thread, before Paper saves the player, so the player is restored
-     * right here.
+     * A playback ended without this lifecycle closing it: the viewer left the server, the framework
+     * stopped, the playback failed, or the replay was deleted. For the first two the framework
+     * calls this synchronously on the server thread, before Paper saves the player, so the player
+     * is restored right here.
      */
     private void onPlaybackCompleted(ReplayEventPublisher.PlaybackCompleted completed) {
         Optional<ViewerSessionRegistry.ViewerSession> found = registry.find(completed.viewerId())
@@ -403,14 +402,14 @@ public final class ViewerLifecycle {
         } else {
             CompletionStage<Void> restored = onMain(() -> restoreEntry(entry, cause)).thenCompose(Function.identity());
             if (completed.reason() == PlaybackEndReason.REPLAY_DELETED) {
-                // Nobody asked the viewer; without a word it would look like a mistake.
+                // The viewer did not ask for this and needs an explanation.
                 restored.thenRun(() -> entry.player().sendMessage(
                         Component.translatable("replay-studio.playback.replay-deleted.message")));
             }
         }
     }
 
-    /** The viewer leaves the server; runs inside the quit event. */
+    /** The viewer leaves the server. Runs inside the quit event. */
     private void handleQuit(Player player) {
         registry.find(player.getUniqueId()).ifPresent(entry ->
                 restoreNow(entry, new CancellationException("Viewer left the server")));
@@ -462,7 +461,7 @@ public final class ViewerLifecycle {
         finishRestore(entry, terminalFailure);
     }
 
-    /** Puts the player back and deletes the viewer worlds; once per entry. */
+    /** Puts the player back and deletes the viewer worlds. Once per entry. */
     private void restorePlayer(ViewerSessionRegistry.ViewerSession entry) {
         if (!entry.markPlayerRestored()) {
             return;

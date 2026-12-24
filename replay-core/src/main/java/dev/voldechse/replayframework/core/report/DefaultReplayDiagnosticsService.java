@@ -32,7 +32,7 @@ public final class DefaultReplayDiagnosticsService implements ReplayDiagnosticsS
      * @param sessions captures sessions
      * @param publisher publishes reports
      * @param inspection opens replays for packet inspection
-     * @param remote opens inspections for browsers; its sessions are ended by
+     * @param remote opens inspections for browsers, its sessions are ended by
      *               whoever owns them, before this service is closed
      * @param incidents counts the retries and packet errors of recording
      * @param executor builds and publishes the reports

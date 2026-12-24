@@ -6,7 +6,7 @@ export interface PositionInput extends PlacementOptions {
 	anchor: HTMLElement | undefined;
 }
 
-/** Keeps an open dialog next to its trigger; `read` returns nothing to leave it alone. */
+/** Keeps an open dialog next to its trigger. `read` returns nothing to leave it alone. */
 export function position(
 	read: () => PositionInput | undefined,
 	place: (placement: Placement | undefined) => void

@@ -60,7 +60,8 @@ class ViewerOutboundQueueConnectionTest {
         clientGroup = new MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory());
         CompletableFuture<Channel> accepted = new CompletableFuture<>();
         server = new ServerBootstrap().group(group).channel(NioServerSocketChannel.class)
-                // What the system buffers is out of the queue's reach; Linux would take the whole view.
+                // Data in the buffers of the operating system cannot be discarded. Linux would buffer
+                // the whole view.
                 .childOption(ChannelOption.SO_SNDBUF, 32 * 1024)
                 .childHandler(new ChannelInitializer<SocketChannel>() {
                     @Override

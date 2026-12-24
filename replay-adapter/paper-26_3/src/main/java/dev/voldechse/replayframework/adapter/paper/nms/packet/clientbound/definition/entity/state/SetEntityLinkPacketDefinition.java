@@ -63,7 +63,7 @@ final class SetEntityLinkPacketDefinition extends RebuildingPacketDefinition<
     }
 
     record Value(int sourceId, int destinationId) {
-        // Destination ID zero is Paper's unlink sentinel; other values are entity IDs.
+        // Destination ID zero is Paper's unlink sentinel. Other values are entity IDs.
     }
 
     @Override

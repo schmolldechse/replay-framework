@@ -71,7 +71,6 @@ final class InsertedCode {
         }
     }
 
-    /** {@code ServerHook.happened(new Event(values...))}. */
     private void report(CodeBuilder code, Insertion.Report report) {
         ClassDesc event = descriptor(report.event());
         code.new_(event).dup();

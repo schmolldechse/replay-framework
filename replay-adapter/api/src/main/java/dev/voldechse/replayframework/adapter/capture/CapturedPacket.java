@@ -13,7 +13,7 @@ import java.util.UUID;
  * @param observation the scene observation whose recording it belongs to
  * @param target the track it belongs to
  * @param disposition the verified category of the packet
- * @param chat the text of a chat message, for the recording's chat filter; empty for other packets
+ * @param chat the text of a chat message, for the recording's chat filter, empty for other packets
  * @param packetId adapter-specific clientbound packet ID
  * @param payload payload before transport compression and encryption
  */

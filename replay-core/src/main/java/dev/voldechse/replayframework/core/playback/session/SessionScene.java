@@ -65,7 +65,7 @@ final class SessionScene {
         tracks.view(world.key().asString());
     }
 
-    /** One copy of what the viewer was shown; nothing asks the playback's clock. */
+    /** A copy of what the viewer was shown. It does not depend on the clock of the playback. */
     private final class Shown implements PlaybackScene {
         private final ShownScene shown;
         private final ReplayMoment moment;

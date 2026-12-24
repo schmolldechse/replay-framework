@@ -14,7 +14,7 @@ export interface SimulatedServerOptions<Request, Response> {
 	purpose: string;
 	/** Key of the link, 43 characters of base64url. */
 	key: string;
-	/** Answers a request, at once or later; nothing leaves it unanswered. */
+	/** Answers a request, at once or later. Nothing leaves it unanswered. */
 	answer: (request: Request) => Response | Promise<Response> | undefined;
 }
 

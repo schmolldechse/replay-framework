@@ -6,6 +6,5 @@ storybook-static
 node_modules
 .env*
 *.md
-docs
 testing
 **/*.test.ts

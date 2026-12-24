@@ -61,7 +61,7 @@ export interface VirtualListProps extends Omit<
 	measure?: boolean;
 	/** The scroll position the list starts at. */
 	initialOffset?: number;
-	/** Chooses the indexes to render; the default is the visible ones and the overscan. */
+	/** Chooses the indexes to render. The default is the visible ones and the overscan. */
 	rangeExtractor?: (args: RangeExtractorArgs) => number[];
 	/** Called when the window, the scroll position or the size changes. */
 	onChange?: (state: VirtualListState) => void;
@@ -73,7 +73,7 @@ export interface VirtualListProps extends Omit<
 	role?: "region" | "table" | "grid" | "listbox" | "list";
 	/** The role of the element that holds the items. Default `list`. */
 	listRole?: "list" | "rowgroup" | "listbox" | "group";
-	/** The role of each item; `none` leaves the role to what the item renders. Default `listitem`. */
+	/** The role of each item. With `none` the rendered content sets the role. Default `listitem`. */
 	itemRole?: "listitem" | "row" | "option" | "none";
 	/** What the item looks like. */
 	item: Snippet<[VirtualItem]>;

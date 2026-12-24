@@ -31,8 +31,7 @@ import java.util.TreeMap;
 import java.util.stream.Stream;
 
 /**
- * The durable form of a sealed recording: what is left in its workspace when
- * the writer is done and before the replay is published.
+ * The files of a sealed recording in its workspace, before the replay is published.
  *
  * <p>The seal is the only source publication reads, on the first attempt, on
  * every retry and after a restart. It consists of one {@code index.bin} per
@@ -60,7 +59,7 @@ final class SealedRecording {
     /**
      * What a seal holds besides the files.
      *
-     * @param recordedWith the adapter that recorded; after a server update another one can be active
+     * @param recordedWith the adapter that recorded, after a server update another one can be active
      */
     record Seal(
             RecordingSegmentAppender.RecordingArtifacts artifacts,

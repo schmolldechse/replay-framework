@@ -32,8 +32,8 @@ public final class JooqLeaseRepository implements LeaseRepository {
     public LeaseRow acquire(LeaseAcquire command) {
         return database.inTransaction(transaction -> {
             requireRecording(transaction, command.replayId());
-            // Takes over an expired lease. One that still runs does not meet the
-            // condition: it stays as it is, and no row comes back.
+            // Takes over an expired lease. A lease that is still valid does not meet the condition
+            // and is not changed.
             return transaction.insertInto(RECORDING_LEASE)
                     .set(RECORDING_LEASE.REPLAY_ID, command.replayId())
                     .set(RECORDING_LEASE.RUNTIME_INSTANCE_ID, command.runtimeInstanceId())

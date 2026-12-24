@@ -4,9 +4,8 @@ import dev.voldechse.replayframework.api.recording.BlockPosition;
 import java.util.Objects;
 
 /**
- * What the server told the recording it changed: a block that may hold
- * state, or something that holds the state of a subject, such as an entity or
- * its inventory.
+ * A change reported by the server: a block that may have state, or an object with the state of a
+ * subject, such as an entity or its inventory.
  */
 public sealed interface StateChange {
 
@@ -24,8 +23,8 @@ public sealed interface StateChange {
     }
 
     /**
-     * The state of whatever this object belongs to changed. What it belongs
-     * to is up to the aspects of the subject.
+     * The state of the owner of this object has changed. What it belongs to is up to the aspects of
+     * the subject.
      *
      * @param owner the server's object: an entity or an inventory
      */

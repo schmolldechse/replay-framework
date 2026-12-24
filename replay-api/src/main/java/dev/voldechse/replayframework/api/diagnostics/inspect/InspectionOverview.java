@@ -13,7 +13,7 @@ import java.util.Optional;
  * @param tracks the tracks, ordered by ID
  * @param packetTypes packet types known by name, ordered by ID
  * @param decodingUnavailable why this server shows packets without their
- *                            fields; empty when it decodes them
+ *                            fields, empty when it decodes them
  */
 public record InspectionOverview(
         ReplayId replayId,
@@ -36,7 +36,7 @@ public record InspectionOverview(
      * @param id track ID
      * @param kind the type of the track, such as {@code replay:world}
      * @param world world of the track's frames, when it has one
-     * @param label display name, for example a player's name; may be empty
+     * @param label display name, for example a player's name, or an empty text
      * @param segments number of segments
      */
     public record InspectedTrack(int id, String kind, Optional<String> world, String label, int segments) {

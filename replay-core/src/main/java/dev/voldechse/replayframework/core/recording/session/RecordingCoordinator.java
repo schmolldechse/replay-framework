@@ -39,14 +39,14 @@ import java.util.function.Function;
  * Owns the active recordings: their registry, the lifecycle of the
  * coordinator, finalization and the failures that end a recording.
  *
- * <p>A start runs as a {@link RecordingInitialization}; the scene watches
+ * <p>A start runs as a {@link RecordingInitialization}. The scene watches
  * are kept by {@link SceneWatches} and what follows a failure outside the
  * session by {@link RecordingFailures}. A session is registered before it
  * accepts packets, and the catalog says RECORDING once its first checkpoint is
  * written.</p>
  *
- * <p>What may be called from the server thread or a connection returns at
- * once; the methods that say so block and run on virtual threads.</p>
+ * <p>What may be called from the server thread or a connection returns at once. Methods that block
+ * are marked and run on virtual threads.</p>
  */
 public final class RecordingCoordinator {
     private static final System.Logger LOGGER =
@@ -139,8 +139,8 @@ public final class RecordingCoordinator {
     public void onAdapterFailure(Throwable failure) {
         Objects.requireNonNull(failure, "failure");
         adapterFailed.set(true);
-        // The catalog only stores the exception class; the console is the one
-        // place where the full cause of a capture-integrity failure is visible.
+        // The catalog only stores the exception class. The full cause of a capture failure is only
+        // written to the console.
         LOGGER.log(System.Logger.Level.ERROR,
                 "Replay capture adapter failed; active recordings fail and new ones are rejected",
                 failure);
@@ -178,7 +178,7 @@ public final class RecordingCoordinator {
     /**
      * Ends every recording because the server stops.
      *
-     * @return completes when each of them is published or failed; fails when a
+     * @return completes when each of them is published or failed, fails when a
      *         publication failed, after the others are finished nevertheless
      */
     public CompletionStage<Void> stopForServer() {
@@ -338,7 +338,7 @@ public final class RecordingCoordinator {
         session.releaseFinalizedState();
     }
 
-    /** Publishes a recording whose writer is done. Blocks; called on the writer's thread. */
+    /** Publishes a recording whose writer is done. Blocks. Called on the writer's thread. */
     void onAppenderSealed(
             DefaultRecordingSession session,
             RecordingSegmentAppender.RecordingArtifacts artifacts) {
@@ -357,7 +357,7 @@ public final class RecordingCoordinator {
         }
     }
 
-    /** Fails a recording whose writer failed. Blocks; called on the writer's thread. */
+    /** Fails a recording whose writer failed. Blocks. Called on the writer's thread. */
     void onAppenderFailure(
             DefaultRecordingSession session,
             ReplayFailureCode code,
@@ -395,7 +395,7 @@ public final class RecordingCoordinator {
         for (DefaultRecordingSession session : sessions.values()) {
             if (replayId.equals(session.replayId())) {
                 if (session.status() == RecordingStatus.FINALIZING) {
-                    // The recording is sealed on disk and its publication retries; a lease
+                    // The recording is sealed on disk and its publication retries. A lease
                     // lost to a database outage does not take the recording with it.
                     LOGGER.log(System.Logger.Level.WARNING,
                             "lease of finalizing recording " + replayId + " lost", cause);
@@ -443,7 +443,7 @@ public final class RecordingCoordinator {
         ResolvedRecordingScope resolve(RecordingRequest request);
     }
 
-    /** Finalization boundary; the coordinator delegates to it exactly once. */
+    /** Finalization boundary. The coordinator delegates to it exactly once. */
     @FunctionalInterface
     public interface FinalizationHandler {
         void finalize(DefaultRecordingSession session, ReplayCompletionReason reason) throws IOException;
@@ -452,7 +452,7 @@ public final class RecordingCoordinator {
         default void markersChanged(DefaultRecordingSession session) {
         }
 
-        /** Stops further publication attempts; sealed recordings are continued at the next start. */
+        /** Stops further publication attempts. Sealed recordings are continued at the next start. */
         default void suspend() {
         }
     }

@@ -11,7 +11,6 @@ package dev.voldechse.replayframework.format.index;
  */
 public record SegmentWindow(long startNanos, long endNanos, long frameCount) {
 
-    /** Validates the window. */
     public SegmentWindow {
         if (startNanos < 0L) {
             throw new IllegalArgumentException("startNanos must not be negative");

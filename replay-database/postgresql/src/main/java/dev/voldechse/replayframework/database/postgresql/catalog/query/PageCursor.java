@@ -18,7 +18,7 @@ import java.util.UUID;
  * and sends it back for the next page.
  *
  * @param order the order it belongs to
- * @param values what the last replay has under each part of the order; null where it has nothing
+ * @param values what the last replay has under each part of the order, null where it has nothing
  * @param last the last replay, which decides between those that are equal otherwise
  */
 record PageCursor(List<String> order, List<Node> values, ReplayId last) {

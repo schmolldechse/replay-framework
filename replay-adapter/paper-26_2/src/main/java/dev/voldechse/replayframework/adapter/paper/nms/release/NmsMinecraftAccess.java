@@ -25,7 +25,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
-/** Reads and builds what Minecraft 26.2 names or shapes in its own way. */
+/** Reads and builds what is different in Minecraft 26.2. */
 public final class NmsMinecraftAccess implements MinecraftAccess {
 
     /** Relative movement is sent in fixed-point units of 1/4096 block. */

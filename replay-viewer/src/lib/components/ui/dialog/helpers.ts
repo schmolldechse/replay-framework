@@ -2,7 +2,7 @@ import type { DialogAlign, DialogDismissBehavior, DialogSide } from "./types.ts"
 
 /**
  * Which layer a key or press dismisses. `behaviors` is the stack of open
- * dialogs, the topmost last; a `defer` value leaves the event to the one below.
+ * dialogs, the topmost last. A `defer` value leaves the event to the one below.
  */
 export function dismissedLayer(behaviors: DialogDismissBehavior[]): number | undefined {
 	for (let index = behaviors.length - 1; index >= 0; index--) {
@@ -32,7 +32,7 @@ export interface Placement {
 	x: number;
 	y: number;
 	side: DialogSide;
-	/** The room on that side; a higher dialog scrolls inside it. */
+	/** The room on that side. A higher dialog scrolls inside it. */
 	maxHeight: number;
 }
 

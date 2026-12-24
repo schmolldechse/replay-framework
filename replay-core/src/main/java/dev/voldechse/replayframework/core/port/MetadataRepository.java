@@ -22,7 +22,7 @@ import java.util.function.UnaryOperator;
  */
 public interface MetadataRepository {
 
-    /** Loads the current snapshot; it has revision zero as long as no mutation exists. */
+    /** Loads the current snapshot. It has revision zero as long as no mutation exists. */
     Optional<MetadataSnapshot> current(ReplayId replayId);
 
     /**
@@ -30,16 +30,15 @@ public interface MetadataRepository {
      * revision zero, the state the recording left.
      *
      * @param replayId the replay
-     * @param before only revisions below this one; empty to begin with the current
+     * @param before only revisions below this one, empty to begin with the current
      * @param limit how many at most
      * @throws ReplayNotFoundException when the replay does not exist
      */
     List<MetadataRevisionRow> history(ReplayId replayId, OptionalLong before, int limit);
 
     /**
-     * Makes the next revision in one transaction. The change is computed from
-     * the state as it is when the transaction holds it; when it changes
-     * nothing, no revision is made.
+     * Creates the next revision in one transaction. The change is computed from the state that the
+     * transaction has locked. If it changes nothing, no revision is created.
      *
      * @return the state afterwards
      * @throws MetadataConflictException when the replay is not at the expected revision
@@ -47,10 +46,8 @@ public interface MetadataRepository {
     MetadataSnapshot apply(MetadataWrite command);
 
     /**
-     * Changes the values of a replay that is still recorded, without a
-     * revision: what the recording writes itself is part of what it leaves,
-     * not a change somebody made to it. Repeating a change that is there
-     * already changes nothing.
+     * Changes the values of a replay that is still recorded. This creates no revision, because the
+     * values belong to the recording. Repeating a change that is there already changes nothing.
      *
      * @param replayId the replay
      * @param change computes the values from those stored when it is applied
@@ -109,7 +106,7 @@ public interface MetadataRepository {
      * @param expectedRevision the revision the change was made for
      * @param operation what kind of change it is
      * @param committedAt when it is made
-     * @param change computes the next snapshot from the current one; returns
+     * @param change computes the next snapshot from the current one, returns
      *               the current one when nothing changes
      */
     record MetadataWrite(

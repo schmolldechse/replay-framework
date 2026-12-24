@@ -20,9 +20,8 @@ import java.util.function.Function;
  * and checkpoint contributions use the same address, so both always reach
  * the same track.
  *
- * <p>A target knows how to describe its track, because the recording creates
- * a track when the first thing for it arrives. A new track type adds a target
- * of its own; the recording needs no change for it.</p>
+ * <p>A target knows how to describe its track, because the recording creates a track when the first
+ * thing for it arrives. A new track type only needs a new target.</p>
  */
 public interface TrackTarget {
 
@@ -37,7 +36,7 @@ public interface TrackTarget {
      */
     TrackSpec describe(TrackId id, Function<String, WorldDimension> dimensions);
 
-    /** The recorded world the target's frames belong to; empty when they belong to none. */
+    /** The recorded world the target's frames belong to, empty when they belong to none. */
     default Optional<String> world() {
         return Optional.empty();
     }

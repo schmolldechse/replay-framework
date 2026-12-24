@@ -53,7 +53,7 @@ final class DisguisedChatPacketDefinition
         return SceneTrack.GLOBAL;
     }
 
-    /** The server builds equal bytes for every recipient that hides the sender; the chat type is part of them. */
+    /** The server builds equal bytes for every recipient that hides the sender. The chat type is part of them. */
     @Override
     public RecipientCopies recipientCopies() {
         return RecipientCopies.deliveredToAllPlayers();

@@ -42,7 +42,7 @@ public final class NmsRecordedContent implements RecordedContent {
 
     /**
      * @param registry the verified packet registry
-     * @param decoder decodes a frame into its native packet; one that says nothing here
+     * @param decoder decodes a frame into its native packet, one that says nothing here
      *                fails with a {@link MissingEntryException} and is passed over
      * @param registries the registries the data of blocks refers to
      * @param minecraft what the version names or shapes differently
@@ -65,7 +65,7 @@ public final class NmsRecordedContent implements RecordedContent {
         this.minecraft = Objects.requireNonNull(minecraft, "minecraft");
     }
 
-    /** A scene that knows nothing yet; the frames of one world are observed into it. */
+    /** An empty scene. The frames of one world are observed into it. */
     public SceneModel newScene() {
         return new SceneModel(new NmsSceneDecoder(decoder, minecraft));
     }

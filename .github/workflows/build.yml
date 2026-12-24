@@ -1,5 +1,5 @@
-# What CONTRIBUTING.md asks of every pull request. The jobs run the same commands
-# as a developer does; nothing is configured here that a local build does not have.
+# Builds and tests every pull request with the commands of CONTRIBUTING.md. The jobs
+# contain no settings that a local build does not have.
 name: Build
 
 on:

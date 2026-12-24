@@ -6,7 +6,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 
 /**
- * An editor of one replay's metadata. At most one proposal is open; a newer
+ * An editor of one replay's metadata. At most one proposal is open. A newer
  * one replaces it, and its code with it. Codes are compared without regard
  * to case.
  */
@@ -21,10 +21,9 @@ public interface MetadataEditorSession extends RemoteSession {
     Optional<MetadataProposal> proposal(String code);
 
     /**
-     * Writes the open proposal with this code as the next metadata revision.
-     * The code is used up, whatever the outcome. Fails with an
-     * {@link IllegalStateException} that says why when there is no such
-     * proposal or the metadata changed since it was made.
+     * Writes the open proposal with this code as the next metadata revision. The code cannot be
+     * used again after this call. Fails with an {@link IllegalStateException} that says why when
+     * there is no such proposal or the metadata changed since it was made.
      *
      * @param code the code of the proposal
      * @return the metadata as written

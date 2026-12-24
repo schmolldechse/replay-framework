@@ -155,7 +155,7 @@ public final class SubjectMenu implements AutoCloseable {
     private void query(
             MenuHolder holder, java.util.function.BiConsumer<Optional<RecordedEntity>, Optional<SubjectState>> then) {
         if (holder.querying) {
-            // The previous query has not answered yet; it shows the newer state anyway.
+            // The previous query is still running and will show the newer state.
             return;
         }
         // One scene answers both, so the entity and the state belong to the same position.

@@ -26,9 +26,9 @@ public interface MetadataEditorService {
      * keys that are not registered here.
      *
      * @param replayId a replay of the catalog
-     * @param listener told about browsers and proposals; called off the
+     * @param listener told about browsers and proposals, called off the
      *                 server thread
-     * @return the session; it ends by itself when nobody uses it
+     * @return the session, which ends by itself when nobody uses it
      */
     CompletionStage<MetadataEditorSession> start(ReplayId replayId, MetadataEditorListener listener);
 }

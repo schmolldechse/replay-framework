@@ -1,6 +1,6 @@
 // A JSON value as the editor holds it. Numbers keep their text, so a large one
-// is not rounded and one half typed is not lost; objects are maps, so their
-// keys keep their order and none of them is special.
+// is not rounded and an incomplete one is not lost. Objects are maps, so their keys keep their
+// order.
 
 export class Num {
 	constructor(readonly text: string) {}

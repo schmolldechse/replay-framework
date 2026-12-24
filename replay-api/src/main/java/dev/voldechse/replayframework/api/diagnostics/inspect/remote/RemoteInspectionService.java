@@ -25,8 +25,8 @@ public interface RemoteInspectionService {
      * Opens a replay and a session at the relay.
      *
      * @param replayId a published replay
-     * @param listener told about browsers; called off the server thread
-     * @return the session; it ends by itself when nobody uses it
+     * @param listener told about browsers, called off the server thread
+     * @return the session, which ends by itself when nobody uses it
      */
     CompletionStage<RemoteInspectionSession> start(ReplayId replayId, RemoteSessionListener listener);
 }

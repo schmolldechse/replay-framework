@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.format;
 
 /**
- * Minecraft protocol phases. A replay holds packets of {@link #PLAY} only; the
+ * Minecraft protocol phases. A replay holds packets of {@link #PLAY} only. The
  * others are named where an adapter lists everything its server can send.
  */
 public enum PacketPhase {

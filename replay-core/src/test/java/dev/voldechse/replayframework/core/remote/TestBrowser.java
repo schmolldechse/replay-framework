@@ -82,7 +82,7 @@ public final class TestBrowser {
         try (InputStream input = TestBrowser.class.getResourceAsStream(resource)) {
             JsonObject root = JsonParser.parseString(new String(input.readAllBytes(), StandardCharsets.UTF_8))
                     .getAsJsonObject();
-            // The validator wants an absolute $id; the file name is what the viewer's generator uses.
+            // The validator wants an absolute $id. The file name is what the viewer's generator uses.
             root.remove("$id");
             return JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V7).getSchema(root.toString());
         } catch (IOException exception) {

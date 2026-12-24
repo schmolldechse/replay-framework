@@ -18,7 +18,7 @@ export interface ShellView {
 export type ShellWidth = "default" | "wide";
 
 export interface AppShellProps extends Omit<HTMLAttributes<HTMLDivElement>, "children" | "class"> {
-	/** Where one is, such as "Diagnostics"; left out where no area applies. */
+	/** Where one is, such as "Diagnostics". Left out where no area applies. */
 	area?: string;
 	/** The views of what is open. They stay at the top while the page scrolls. */
 	views?: ShellView[];
@@ -44,7 +44,7 @@ export interface ShellFileProps {
 
 export interface ShellStatusProps {
 	variant: BadgeVariant;
-	/** On narrow screens with views only the icon is shown; the label is still read out. */
+	/** On narrow screens with views only the icon is shown. The label is still read out. */
 	label: string;
 	/** Replaces the icon of the variant. */
 	icon?: ShellIcon;
@@ -73,7 +73,7 @@ export interface PageErrorProps {
 	area?: string;
 	/** The id the server logged an unexpected error with. */
 	incident?: string;
-	/** Whether "Try again" is offered; by default from status 500 on. */
+	/** Whether "Try again" is offered, by default from status 500 on. */
 	retry?: boolean;
 }
 

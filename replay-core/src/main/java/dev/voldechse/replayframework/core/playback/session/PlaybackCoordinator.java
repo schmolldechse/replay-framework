@@ -95,7 +95,7 @@ public final class PlaybackCoordinator implements LocalReplayData {
 
     /**
      * Ends the playback of a viewer who left the server. A registered session
-     * is closed at once and reports its completion on the calling thread; a
+     * is closed at once and reports its completion on the calling thread. A
      * session still opening loses its reservation, so it fails to register.
      */
     public void viewerDisconnected(UUID viewerId) {
@@ -113,7 +113,7 @@ public final class PlaybackCoordinator implements LocalReplayData {
     /**
      * Closes every currently registered viewer session during runtime
      * shutdown. Their completions reach listeners on the calling thread before
-     * this method returns; the returned stage completes once their resources
+     * this method returns. The returned stage completes once their resources
      * are freed.
      */
     public CompletionStage<Void> closeAll() {
@@ -148,7 +148,7 @@ public final class PlaybackCoordinator implements LocalReplayData {
         return bySessionId.values().stream().map(PlaybackSession::replayId).collect(Collectors.toSet());
     }
 
-    /** Ends the playbacks of a deleted replay; each frees what it held afterwards. */
+    /** Ends the playbacks of a deleted replay. Each frees what it held afterwards. */
     @Override
     public void drop(ReplayId replay) {
         for (PlaybackSession session : List.copyOf(bySessionId.values())) {

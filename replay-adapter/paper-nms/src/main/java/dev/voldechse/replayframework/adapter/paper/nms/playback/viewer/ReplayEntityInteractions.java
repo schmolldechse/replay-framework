@@ -19,13 +19,11 @@ import org.bukkit.craftbukkit.CraftEquipmentSlot;
  * Reads a replay viewer's interactions with replay entities and recorded
  * blocks from its serverbound packets.
  *
- * <p>The handler sits directly before the server's {@code packet_handler}
- * of the viewer's connection and sees the decoded packets. A use or attack
- * packet aimed at an entity of the replay, and a use of a block of the
- * replay whose contents are recorded, such as a chest, are handed to the
- * playback and kept from the server, which knows neither. Every other packet
- * passes unchanged. The client sends a block use once per hand; only the main
- * hand's is reported.</p>
+ * <p>The handler sits directly before the server's {@code packet_handler} of the viewer's
+ * connection and sees the decoded packets. A use or attack packet aimed at an entity of the replay,
+ * and a use of a block of the replay whose contents are recorded, such as a chest, are handed to
+ * the playback and kept from the server, which knows neither. Every other packet passes unchanged.
+ * The client sends a block use for each hand. Only the one of the main hand is reported.</p>
  */
 public final class ReplayEntityInteractions extends ChannelInboundHandlerAdapter {
 
@@ -47,7 +45,7 @@ public final class ReplayEntityInteractions extends ChannelInboundHandlerAdapter
      * @param interactions receives the interactions
      * @param blocks the click on a recorded block at a position, when there is one
      * @param blockInteractions receives the clicks on recorded blocks
-     * @param failureHandler receives failures; the packet then passes on
+     * @param failureHandler receives failures, the packet then passes on
      * @param minecraft reads what packets carry differently from version to version
      */
     public ReplayEntityInteractions(

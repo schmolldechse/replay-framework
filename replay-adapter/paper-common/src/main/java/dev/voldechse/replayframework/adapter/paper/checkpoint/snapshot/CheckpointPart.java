@@ -37,7 +37,7 @@ abstract class CheckpointPart {
         };
     }
 
-    /** Whether the part needs the chunks of the checkpoint; when none does, it covers none. */
+    /** Whether the part needs the chunks of the checkpoint. If no part does, no chunks are read. */
     boolean readsChunks() {
         return false;
     }

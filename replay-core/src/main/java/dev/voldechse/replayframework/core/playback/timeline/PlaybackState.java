@@ -8,7 +8,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Supplier;
 
-/** What a playback does; it is in exactly one of these at a time. */
+/** What a playback does. It is in exactly one of these at a time. */
 sealed interface PlaybackState {
 
     /** How the state is called outside. */
@@ -99,13 +99,13 @@ sealed interface PlaybackState {
     /** One seek, from its request to its answer. */
     final class Seek {
         final long targetNanos;
-        /** The position asked for; empty for a seek nobody asked for by position. */
+        /** The requested position. Empty if the seek was not started with a position. */
         final Optional<Duration> requested;
         final Optional<WorldChange> worldChange;
         /** Whether the viewer's client showed exactly the scene when the seek began. */
         final boolean intact;
         final CompletableFuture<PlaybackSnapshot> answer;
-        /** Why the viewer did not get into the other world; it was then shown the old one. */
+        /** Why the viewer did not get into the other world. It was then shown the old one. */
         Throwable notMoved;
 
         Seek(

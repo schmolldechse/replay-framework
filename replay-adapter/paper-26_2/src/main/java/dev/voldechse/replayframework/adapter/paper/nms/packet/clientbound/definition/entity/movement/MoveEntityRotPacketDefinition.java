@@ -59,7 +59,7 @@ final class MoveEntityRotPacketDefinition extends RebuildingPacketDefinition<
     }
 
     record Value(int entityId, byte yRot, byte xRot, boolean onGround) {
-        // Keep the quantized rotation bytes verbatim; converting them to
+        // Keep the quantized rotation bytes verbatim. Converting them to
         // degrees and back can change the encoded angles.
     }
 

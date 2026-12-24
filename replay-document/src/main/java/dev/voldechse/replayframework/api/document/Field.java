@@ -25,7 +25,7 @@ import java.util.function.Supplier;
  * }</pre>
  *
  * <p>Absent and {@code null} are the same for a field: both give the default,
- * or nothing. A value of the wrong type is never replaced by the default; it
+ * or nothing. A value of the wrong type is never replaced by the default. It
  * fails with its path.</p>
  *
  * @param <T> the type of the value
@@ -68,7 +68,7 @@ public final class Field<T> {
     /**
      * {@return a copy with that default}
      *
-     * @param value creates the value used when the key is absent or null;
+     * @param value creates the value used when the key is absent or null,
      *     called on every read that needs it
      */
     public Field<T> withDefault(Supplier<? extends T> value) {
@@ -77,8 +77,8 @@ public final class Field<T> {
     }
 
     /**
-     * Names this field had before. Reading falls back to them in order;
-     * writing always uses the current name.
+     * Names this field had before. Reading falls back to them in order.
+     * Writing always uses the current name.
      *
      * @param formerNames earlier keys
      * @return a copy that also reads the former names

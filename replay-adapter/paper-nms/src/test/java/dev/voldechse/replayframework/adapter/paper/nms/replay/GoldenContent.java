@@ -238,7 +238,7 @@ final class GoldenContent {
         text.append(line).append('\n');
     }
 
-    /** The frames that restore every track at a barrier; a checkpoint may hold only what changed since its base. */
+    /** The frames that restore every track at a barrier. A checkpoint may hold only what changed since its base. */
     private Map<TrackSpec, List<RawPacketFrame>> checkpoint(int barrier) throws IOException {
         Map<TrackSpec, List<RawPacketFrame>> frames = new LinkedHashMap<>();
         for (TrackSpec track : manifest.tracks()) {

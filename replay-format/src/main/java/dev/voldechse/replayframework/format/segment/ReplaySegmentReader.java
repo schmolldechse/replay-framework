@@ -12,10 +12,8 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 
-/** Strict reader for replay segments. */
 public final class ReplaySegmentReader {
 
-    /** Creates a stateless segment reader. */
     public ReplaySegmentReader() {
     }
 

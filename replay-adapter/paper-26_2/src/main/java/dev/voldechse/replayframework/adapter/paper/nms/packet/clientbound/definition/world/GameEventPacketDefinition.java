@@ -16,7 +16,7 @@ import net.minecraft.network.protocol.game.ClientboundGameEventPacket;
  * thunder changes describe the recorded world's presentation and are safe to
  * replay. The remaining known event types affect the recorded player's UI,
  * game mode, rules or login/respawn flow, so they stay local. Paper's
- * native decoder maps unknown event bytes to a null type; those are dropped
+ * native decoder maps unknown event bytes to a null type. Those are dropped
  * because their effect on this client version is not defined.</p>
  */
 final class GameEventPacketDefinition extends RebuildingPacketDefinition<
@@ -85,7 +85,7 @@ final class GameEventPacketDefinition extends RebuildingPacketDefinition<
     /** A null event is retained only so an unknown wire ID can be safely dropped. */
     record Value(ClientboundGameEventPacket.Type event, float parameter) {}
 
-    /** Weather is sampled by the scene; every other event concerns its recipient only. */
+    /** Weather is sampled by the scene. Every other event concerns its recipient only. */
     @Override
     public RecipientCopies recipientCopies() {
         return RecipientCopies.deliveredByScene();

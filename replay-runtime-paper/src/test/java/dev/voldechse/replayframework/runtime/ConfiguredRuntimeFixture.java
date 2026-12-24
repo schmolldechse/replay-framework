@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 public final class ConfiguredRuntimeFixture {
     private ConfiguredRuntimeFixture() {}
 
-    /** The loader as the plugin creates it. */
     public static ReplayConfigurationLoader loader() {
         return new ReplayConfigurationLoader(
                 StorageProviders.load(ConfiguredRuntimeFixture.class.getClassLoader()));

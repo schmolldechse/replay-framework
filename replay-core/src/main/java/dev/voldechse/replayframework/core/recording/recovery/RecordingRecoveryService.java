@@ -59,7 +59,7 @@ public final class RecordingRecoveryService {
 
     /**
      * Fails the recordings whose lease expired and gives those leases back.
-     * Blocks. One run at a time; a recording that cannot be judged now is
+     * Blocks. One run at a time. A recording that cannot be judged now is
      * left for the next run.
      *
      * @param now the time that decides which leases are expired
@@ -90,14 +90,14 @@ public final class RecordingRecoveryService {
                 return;
             }
             case RECORDING, FINALIZING -> {
-                // A recording sealed in a workspace of this server is complete:
-                // the publication owns it, whatever its lease and status say.
+                // A recording sealed in a workspace of this server is complete. Its publication
+                // continues, regardless of its lease and status.
                 if (sealedHere.test(lease.replayId())) {
                     return;
                 }
             }
             case INITIALIZING -> {
-                // Nothing of it was recorded.
+                // It contains no data.
             }
         }
         if (row.get().status() == RecordingStatus.FINALIZING

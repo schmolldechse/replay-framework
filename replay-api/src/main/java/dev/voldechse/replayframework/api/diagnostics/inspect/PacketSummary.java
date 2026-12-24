@@ -13,7 +13,7 @@ import java.util.Optional;
  * @param packetId numeric packet ID
  * @param name packet name, or {@code #id} when nothing names it
  * @param disposition how the adapter treats the type, for example
- *                    {@code STATEFUL}; empty without a matching adapter
+ *                    {@code STATEFUL}, empty without a matching adapter
  * @param payloadBytes payload length
  */
 public record PacketSummary(

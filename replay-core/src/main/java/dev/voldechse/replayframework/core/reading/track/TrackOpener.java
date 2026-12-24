@@ -103,7 +103,7 @@ public final class TrackOpener {
 
         @Override
         protected ReplayCheckpoint stored(int ordinal) throws IOException {
-            // The manifest and the index agree on which barriers have one; a track
+            // The manifest and the index agree on which barriers have one. A track
             // without content at a barrier has none, and its state there is empty.
             ReplayManifest.ArtifactFile artifact = checkpoints.get(ordinal);
             if (artifact == null) {

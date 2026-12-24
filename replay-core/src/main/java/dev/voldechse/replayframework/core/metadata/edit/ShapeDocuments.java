@@ -12,13 +12,13 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Writes the {@link Shape} of a value as the browser reads it. A structure or
- * union is written once, with a number; where it occurs again, which a type
- * that contains itself does, a reference names the number.
+ * Writes the {@link Shape} of a value as the browser reads it. A structure or union is written once
+ * and gets a number. If it occurs again, for example in a type that contains itself, only the
+ * number is written.
  */
 final class ShapeDocuments {
 
-    /** A shape that goes deeper is not one of a Java type; the rest is raw JSON. */
+    /** No Java type has a deeper shape. The rest is shown as raw JSON. */
     private static final int MAX_DEPTH = 64;
 
     private final Map<Object, Integer> written = new IdentityHashMap<>();

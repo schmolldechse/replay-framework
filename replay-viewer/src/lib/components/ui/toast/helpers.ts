@@ -65,7 +65,7 @@ export function promiseMessage<Value>(message: ToastMessage<Value>, value: Value
 	return typeof result === "string" ? { title: result } : result;
 }
 
-/** How long a toast is shown; `null` until it is dismissed. */
+/** How long a toast is shown, `null` until it is dismissed. */
 export function effectiveDuration(record: ToastRecord, fallback: number | null): number | null {
 	if (record.duration !== undefined) return record.duration;
 	return record.variant === "error" || record.variant === "loading" ? null : fallback;

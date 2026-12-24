@@ -17,10 +17,10 @@ import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
  * including dimension, game modes, death location, portal cooldown and the
  * attribute/entity-data retention mask. Forwarding it would respawn or
  * relocate the observer and alter their session state. It is therefore not
- * recorded; its context updates the connection's world for the following
+ * recorded. Its context updates the connection's world for the following
  * packets.</p>
  *
- * <p>The packet carries no entity ID; it always targets the receiving
+ * <p>The packet carries no entity ID. It always targets the receiving
  * player's own entity. Unless {@link ClientboundRespawnPacket#KEEP_ENTITY_DATA}
  * is set, the client discards that entity and builds a new one, which is the
  * case for a respawn after death. A respawn that keeps entity data, such as a

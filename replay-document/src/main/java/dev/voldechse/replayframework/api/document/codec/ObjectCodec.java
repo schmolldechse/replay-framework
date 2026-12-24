@@ -26,7 +26,7 @@ import java.util.function.Function;
  *         .build(document -> new Arena(document.require(NAME), document.require(SIZE)));
  * }</pre>
  *
- * <p>Fields are written in the order they were added; a {@code null} getter
+ * <p>Fields are written in the order they were added. A {@code null} getter
  * result leaves the key out. Unknown keys are ignored unless
  * {@link Builder#strict()} is set. A runtime exception from the decoding
  * function becomes {@link DocumentException.Kind#INVALID}.</p>
@@ -150,7 +150,7 @@ public final class ObjectCodec<T> implements Codec<T> {
          * {@return this builder}
          *
          * @param field the field
-         * @param getter reads the field's value from the object; {@code null} leaves the key out
+         * @param getter reads the field's value from the object, {@code null} leaves the key out
          * @param <V> the field's type
          */
         public <V> Builder<T> field(Field<V> field, Function<? super T, ? extends V> getter) {

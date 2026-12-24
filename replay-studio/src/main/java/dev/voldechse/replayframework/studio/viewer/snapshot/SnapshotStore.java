@@ -42,7 +42,7 @@ public final class SnapshotStore {
     private final Path directory;
 
     /**
-     * @param directory the folder of the snapshot files; created when needed
+     * @param directory the folder of the snapshot files, created when needed
      */
     public SnapshotStore(Path directory) {
         this.directory = Objects.requireNonNull(directory, "directory");
@@ -65,7 +65,7 @@ public final class SnapshotStore {
      * @param playerId the player
      * @return the snapshot, or empty when the player has none
      * @throws IOException when the file cannot be read or is not a snapshot
-     *         of a known format; the file is left in place
+     *         of a known format, the file is left in place
      */
     public Optional<PlayerSnapshot> read(UUID playerId) throws IOException {
         Path file = file(playerId);

@@ -23,7 +23,7 @@ public final class LatticeEyePlacement implements EyePlacement {
     private final int maxViewDistance;
 
     /**
-     * @param maxEyes eye budget of one region; empty means unlimited
+     * @param maxEyes eye budget of one region, empty means unlimited
      * @param maxViewDistance largest chunk radius a single eye may load
      */
     public LatticeEyePlacement(OptionalInt maxEyes, int maxViewDistance) {

@@ -19,7 +19,7 @@ export function kindsOf(tracks: readonly { kind: TrackKind }[]): TrackKind[] {
 	return [...known, ...[...present].filter((kind) => !(kind in KNOWN)).toSorted()];
 }
 
-/** The readable name of a kind; one the viewer does not know keeps its identifier. */
+/** The readable name of a kind. One the viewer does not know keeps its identifier. */
 export const kindLabel = (kind: TrackKind) => KNOWN[kind]?.label ?? kind;
 
 export const kindColor = (kind: TrackKind) => KNOWN[kind]?.color ?? "var(--track-other)";
@@ -130,7 +130,7 @@ export interface TickWindow {
 	max: number;
 }
 
-/** The windows in which ticks were measured; one without a tick has no time. */
+/** The windows in which ticks were measured. One without a tick has no time. */
 export const tickWindows = (report: ReplayReport): TickWindow[] =>
 	(report.recording?.timeline ?? []).flatMap(({ startNanos, endNanos, msptMedian, msptP95, msptMax }) =>
 		msptMedian == null || msptP95 == null || msptMax == null
@@ -197,7 +197,7 @@ export interface SegmentLane {
 
 const LANE_ORDER: readonly TrackKind[] = ["replay:world", "replay:terrain", "replay:container", "replay:subject"];
 
-/** Places a kind among the lanes; the global track and kinds the viewer does not know come last. */
+/** Places a kind among the lanes. The global track and kinds the viewer does not know come last. */
 const laneOrder = (kind: TrackKind) => {
 	const position = LANE_ORDER.indexOf(kind);
 	return position < 0 ? LANE_ORDER.length : position;

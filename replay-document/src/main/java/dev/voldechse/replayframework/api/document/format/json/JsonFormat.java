@@ -33,7 +33,7 @@ import java.util.TreeMap;
 
 /**
  * JSON after RFC 8259, strictly: no comments, no single quotes, no trailing
- * commas, no {@code NaN}. Built on Gson's streaming reader and writer; no
+ * commas, no {@code NaN}. Built on Gson's streaming reader and writer. No
  * Gson type appears in its signatures.
  *
  * <pre>{@code
@@ -42,7 +42,7 @@ import java.util.TreeMap;
  * }</pre>
  *
  * <p>{@link Style#COMPACT} writes numbers as they were given ({@code 1},
- * {@code 1.0}, like Gson) and does not escape HTML; {@link Style#PRETTY}
+ * {@code 1.0}, like Gson) and does not escape HTML. {@link Style#PRETTY}
  * indents by two spaces with {@code \n}.</p>
  */
 public final class JsonFormat implements DocumentFormat {
@@ -214,10 +214,9 @@ public final class JsonFormat implements DocumentFormat {
     }
 
     /**
-     * A number as Gson writes it: a whole number without a fraction, such as
-     * a {@code long}, in digits; any other as a double would print it, when
-     * that is exactly this number: {@code 1.0E-5}, not {@code 0.000010}. A
-     * number with more digits than a double keeps is written as it is.
+     * Writes a number like Gson. Whole numbers are written in digits. Other numbers are written
+     * like a double if the double is exact, for example {@code 1.0E-5} and not {@code 0.000010}. A
+     * number with more digits than a double can hold is written unchanged.
      *
      * <p>A double that prints with exactly as many fraction digits as its
      * exponent, such as {@code 1.6777216E7}, cannot be told from a whole

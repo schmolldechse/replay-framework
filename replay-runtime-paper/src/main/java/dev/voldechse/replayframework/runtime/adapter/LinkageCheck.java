@@ -40,7 +40,7 @@ final class LinkageCheck {
      * @param classes the adapter's class files
      * @param server a class loader that sees the server's classes
      * @param own prefixes of internal class names the adapter brings along
-     * @return the missing classes and members, readable and in order; empty when the adapter fits
+     * @return the missing classes and members, readable and in order, empty when the adapter fits
      */
     static SortedSet<String> missing(Collection<byte[]> classes, ClassLoader server, Set<String> own) {
         LinkageCheck check = new LinkageCheck(server);
@@ -131,7 +131,7 @@ final class LinkageCheck {
         return false;
     }
 
-    /** The type and everything it inherits from; an interface also has the methods of {@link Object}. */
+    /** The type and everything it inherits from. An interface also has the methods of {@link Object}. */
     private static Set<Class<?>> withSupertypes(Class<?> type) {
         Set<Class<?>> types = new LinkedHashSet<>();
         Deque<Class<?>> open = new ArrayDeque<>();

@@ -23,7 +23,7 @@ dependencies {
 
     nmsSources(project(shared.path, "mainSources"))
     nmsTestSources(project(shared.path, "testSources"))
-    // The sources win over these classes; an IDE needs them to resolve the module.
+    // The sources win over these classes. An IDE needs them to resolve the module.
     compileOnly(shared)
 
     implementation(project(":replay-adapter:api"))

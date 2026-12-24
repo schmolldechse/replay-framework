@@ -12,10 +12,9 @@ import java.util.function.Supplier;
 import org.bukkit.World;
 
 /**
- * The recorded worlds of a replay and the one rule that decides which live
- * world can show them: the build limits are equal. Every start and every
- * world switch of a playback passes {@link #requireFits}, so no scene is sent
- * to a client of another dimension.
+ * The recorded worlds of a replay and the check which live world can show them. The build limits
+ * have to be equal. Every start and every world switch of a playback passes {@link #requireFits},
+ * so no scene is sent to a client of another dimension.
  */
 public final class ViewerDimensions {
 

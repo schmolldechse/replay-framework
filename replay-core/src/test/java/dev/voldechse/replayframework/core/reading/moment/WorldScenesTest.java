@@ -39,7 +39,7 @@ class WorldScenesTest {
     private static final UUID STEVE = UUID.fromString("00000000-0000-0000-0000-00000000000b");
 
     private final Map<TrackSpec, TestTrack> tracks = new LinkedHashMap<>();
-    /** The sequences of the frames each world's scene was made of; the global track's first. */
+    /** The sequences of the frames each world's scene was made of. The global track's first. */
     private final Map<String, List<Integer>> read = new TreeMap<>();
     /** Who is in a world. */
     private final Map<String, UUID> there = new LinkedHashMap<>();

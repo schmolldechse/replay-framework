@@ -79,7 +79,7 @@ class CompatibilityCheckTest {
                 manifest(1, "paper-26.3", 776, 4, NUMBERS), ADAPTER));
     }
 
-    /** The IDs of the packets have to be the same; the reason names the first that is not. */
+    /** The IDs of the packets have to be the same. The reason names the first that is not. */
     @Test
     void differentPacketsAreAMismatch() {
         assertEquals(new ReplayCompatibility.AdapterMismatch(

@@ -8,7 +8,6 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.provider.TestedRelease;
 import java.util.List;
 
-/** Minecraft 26.3. */
 public final class NmsAdapterVersion implements AdapterVersion {
 
     private static final List<TestedRelease> TESTED = List.of(new TestedRelease("26.3", 777));

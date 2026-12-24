@@ -28,7 +28,7 @@ import java.util.UUID;
  */
 public final class WorldScenes {
 
-    /** Stands for no world when a replay has none and only the names of its players are known. */
+    /** Used for a replay without worlds, of which only the player names are known. */
     private static final String NOWHERE = "replay:nowhere";
 
     private final TrackSpec global;
@@ -55,7 +55,7 @@ public final class WorldScenes {
         this.global = Objects.requireNonNull(found, "a replay has a global track");
     }
 
-    /** Every entity of a world; none when the replay does not have the world. */
+    /** Every entity of a world, none when the replay does not have the world. */
     public List<RecordedEntity> entities(String world, Duration position) throws IOException {
         TrackSpec track = worlds.get(Objects.requireNonNull(world, "world"));
         return track == null

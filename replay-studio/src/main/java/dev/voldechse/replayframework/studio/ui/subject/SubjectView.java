@@ -10,9 +10,8 @@ import org.bukkit.inventory.ItemStack;
  * One way of showing a subject in a menu: which kind of menu it needs and what
  * lies in which slot.
  *
- * <p>A view reads the recorded state and entity and knows nothing about
- * opening, following the playback or clicks; the menu does that. A new kind of
- * subject is a new view and a line in {@link SubjectViews}.</p>
+ * <p>A view only reads the recorded state and entity. The menu handles opening, updates and clicks.
+ * A new kind of subject is a new view and a line in {@link SubjectViews}.</p>
  */
 public interface SubjectView {
 
@@ -26,7 +25,7 @@ public interface SubjectView {
      * @param entity the entity in the scene, if it is in it
      * @param state the recorded state, if there is one
      * @param size the number of slots of the opened menu
-     * @return one entry per slot; empty slots are null
+     * @return one entry per slot, empty slots are null
      */
     ItemStack[] layout(Locale locale, Optional<RecordedEntity> entity, Optional<SubjectState> state, int size);
 }

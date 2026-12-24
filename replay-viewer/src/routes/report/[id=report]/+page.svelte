@@ -64,7 +64,7 @@
 		java: "Java",
 		os: "OS"
 	};
-	/** `maxSegmentBytes` -> `Max segment`; the unit stands with the value. */
+	/** `maxSegmentBytes` -> `Max segment`. The unit stands with the value. */
 	function words(key: string) {
 		if (LABELS[key]) return LABELS[key];
 		const spaced = key

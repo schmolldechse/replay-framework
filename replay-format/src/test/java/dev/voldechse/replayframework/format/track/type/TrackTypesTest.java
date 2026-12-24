@@ -69,7 +69,7 @@ class TrackTypesTest {
                 "no namespace", GlobalTrack.class, GlobalTrack.TYPE.fields(), TrackType.Content.SCENE, Optional.empty()));
     }
 
-    /** A new kind of track is a class with its type; nothing of the format changes for it. */
+    /** A new kind of track is a class with its type. Nothing of the format changes for it. */
     @Test
     void aReaderThatKnowsAnAddedTypeReadsItsTracks() throws Exception {
         NoteTrack notes = new NoteTrack(new TrackId(1), "Trainer", 3);

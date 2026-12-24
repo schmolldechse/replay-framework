@@ -31,7 +31,7 @@ public final class ReportPublisher implements LocalReplayData, AutoCloseable {
             DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss", Locale.ROOT).withZone(ZoneOffset.UTC);
 
     private final ReportEnvelope envelope = new ReportEnvelope();
-    /** The report files, those of each replay in a directory of its own. */
+    /** The report files, with one directory for each replay. */
     private final ReplayDirectories files;
     private final Optional<ReportStore.Linked> store;
     private final Optional<URI> viewer;
@@ -41,8 +41,8 @@ public final class ReportPublisher implements LocalReplayData, AutoCloseable {
      * Creates a publisher.
      *
      * @param directory where report files are written, in one directory per replay
-     * @param store the report store; empty to write files only
-     * @param viewer address of the viewer, shown with report files; may be empty
+     * @param store the report store, empty to write files only
+     * @param viewer address of the viewer, shown with report files, may be empty
      * @param clock time in the file names
      */
     public ReportPublisher(
@@ -96,7 +96,7 @@ public final class ReportPublisher implements LocalReplayData, AutoCloseable {
         return files.list();
     }
 
-    /** Deletes the report files of a replay; what was uploaded is up to the store. */
+    /** Deletes the report files of a replay. What was uploaded is up to the store. */
     @Override
     public void drop(ReplayId replayId) {
         files.delete(replayId);

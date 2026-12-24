@@ -63,7 +63,7 @@
 		void controller.browser.apply(filter);
 	}
 
-	/** Unfolds a packet; a session that has ended can only show the one it has read. */
+	/** Unfolds a packet. A session that has ended can only show the one it has read. */
 	function unfold(ref: PacketRef) {
 		const read = sameRef(browse.selected, ref) && !browse.detailError;
 		if (!read) {
@@ -80,7 +80,7 @@
 		if (!(event.target as Element).closest("button")) toggle(packet.ref);
 	}
 
-	// Arrow keys walk the log; an unfolded packet goes along. The next row may not be
+	// Arrow keys walk the log. An unfolded packet moves with the selection. The next row may not be
 	// rendered yet, so the list scrolls to it first.
 	async function keys(event: KeyboardEvent, index: number) {
 		if (event.key === "Escape") return void (unfolded = undefined);
@@ -97,7 +97,7 @@
 			?.focus({ preventScroll: true });
 	}
 
-	/** The list loads on by itself while a page was full; a pause or a failure is for the buttons below it. */
+	/** The list continues to load while pages are full. After a pause or a failure the buttons below it are used. */
 	function onEnd() {
 		if (browse.status === "more") void controller.browser.more();
 	}
@@ -269,7 +269,7 @@
 		gap: 16px;
 	}
 
-	/* The header says where one is. */
+	/* The header shows the current page. */
 	h1 {
 		position: absolute;
 		width: 1px;

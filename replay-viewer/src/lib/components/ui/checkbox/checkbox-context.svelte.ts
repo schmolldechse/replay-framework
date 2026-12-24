@@ -7,7 +7,7 @@ export interface CheckboxGroupContext {
 	readonly required: boolean;
 	readonly name: string | undefined;
 	setItem(item: string, checked: boolean): void;
-	/** The label tells the group its id, and takes it back when it goes. */
+	/** The label registers its id with the group and removes it when it is destroyed. */
 	setLabel(id: string | undefined): void;
 }
 

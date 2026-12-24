@@ -38,7 +38,7 @@
 
 	const active = $derived(link.triggers.find((trigger) => trigger.id === triggerId) ?? link.triggers[0]);
 
-	// Whether it opened without waiting; also true when the consumer opens it.
+	// Whether it opened without waiting, also true when the consumer opens it.
 	let instant = $state(true);
 	const openState = $derived<TooltipState>(!open ? "closed" : instant ? "instant-open" : "delayed-open");
 

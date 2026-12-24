@@ -7,13 +7,12 @@ import java.util.Optional;
 import net.kyori.adventure.key.Key;
 
 /**
- * What a playback showed its viewer at one position: an immutable copy, so
- * the world, the entities and the {@link #moment()} of the replay belong
- * together however the playback moves on. Ask {@link PlaybackSession#scene()}
- * again for a newer one.
+ * What a playback showed its viewer at one position. The world, the entities and the {@link
+ * #moment()} belong to this position and do not change when the playback continues. {@link
+ * PlaybackSession#scene()} returns a newer scene.
  *
  * <p>While the playback seeks, a scene is the one that was shown before the
- * seek; once the seek completes, a new scene shows the target position.</p>
+ * seek. Once the seek completes, a new scene shows the target position.</p>
  */
 public interface PlaybackScene {
 
@@ -29,7 +28,7 @@ public interface PlaybackScene {
 
     /**
      * Returns the recorded world the viewer watches. A replay can span several
-     * worlds; the viewer's client shows one of them at a time.
+     * worlds. The viewer's client shows one of them at a time.
      *
      * @return the viewed world
      */

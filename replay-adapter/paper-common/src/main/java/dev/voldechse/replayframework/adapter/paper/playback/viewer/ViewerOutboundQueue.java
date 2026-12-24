@@ -18,7 +18,7 @@ import java.util.function.LongSupplier;
  *
  * <p>Operations run on the connection's event loop in the order they were
  * added, and only while the connection is writable. When its write buffer
- * passes the high water mark the queue flushes and stops; the connection's
+ * passes the high water mark the queue flushes and stops. The connection's
  * next writability change continues it. What the connection did not accept
  * yet therefore waits here, where a superseding seek can discard it and the
  * playback can see how long it waits, and never piles up in the
@@ -47,11 +47,11 @@ public final class ViewerOutboundQueue {
     private boolean drainScheduled;
 
     /**
-     * @param channel the viewer's connection; operations run on its event loop
+     * @param channel the viewer's connection, operations run on its event loop
      * @param writable whether the connection accepts more now
      * @param flush flushes what the operations wrote
-     * @param terminal whether the playback ended; the queue then stops
-     * @param failures receives a failed operation; the queue is cleared
+     * @param terminal whether the playback ended, the queue then stops
+     * @param failures receives a failed operation, the queue is cleared
      * @param nanoTime the clock that dates queued operations
      */
     public ViewerOutboundQueue(
@@ -109,7 +109,7 @@ public final class ViewerOutboundQueue {
         scheduleDrain();
     }
 
-    /** Drops everything after the connection closed; waiting callers fail. */
+    /** Drops everything after the connection closed. Waiting callers fail. */
     public void connectionClosed() {
         clear(new IllegalStateException("viewer connection closed"));
     }
@@ -126,7 +126,7 @@ public final class ViewerOutboundQueue {
         }
     }
 
-    /** Drops every queued operation; waiting callers fail with the reason. */
+    /** Drops every queued operation. Waiting callers fail with the reason. */
     public void clear(Throwable reason) {
         ArrayDeque<CompletableFuture<Void>> waiters;
         synchronized (lock) {

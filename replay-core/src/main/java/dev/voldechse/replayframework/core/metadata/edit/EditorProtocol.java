@@ -19,9 +19,8 @@ import java.util.Set;
 import java.util.concurrent.Executor;
 
 /**
- * The protocol of the metadata editor, as {@code schema/editor.schema.json}
- * describes it. A browser reads and proposes; nothing it sends writes
- * anything. The answer to {@code await} comes when the proposal has been
+ * The protocol of the metadata editor, as {@code schema/editor.schema.json} describes it. A browser
+ * can read and propose, but not write. The answer to {@code await} comes when the proposal has been
  * confirmed, dropped or replaced.
  */
 final class EditorProtocol implements SessionProtocol {

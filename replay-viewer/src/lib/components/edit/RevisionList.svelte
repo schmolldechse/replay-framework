@@ -155,7 +155,7 @@
 		border-radius: var(--radius-panel);
 	}
 
-	/* The list takes what the place leaves it, up to a height of its own. */
+	/* The list fills the available space up to a maximum height. */
 	section :global(.revisions) {
 		flex: 0 1 auto;
 		max-height: var(--revisions-height, 70dvh);

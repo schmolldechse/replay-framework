@@ -19,17 +19,14 @@ public record TrackSubject(Kind kind, UUID id) {
         Objects.requireNonNull(id, "id");
     }
 
-    /** Creates the subject of a player. */
     public static TrackSubject player(UUID profileId) {
         return new TrackSubject(Kind.PLAYER, profileId);
     }
 
-    /** Creates the subject of an entity. */
     public static TrackSubject entity(UUID entityId) {
         return new TrackSubject(Kind.ENTITY, entityId);
     }
 
-    /** The kinds of subjects. */
     public enum Kind {
         /** A player, identified by its profile UUID. */
         PLAYER("player"),

@@ -74,10 +74,10 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
     private final ReplayChannelWriter writer;
     private final ViewerOutboundQueue queue;
     private final AtomicReference<Consumer<Throwable>> failureHandler;
-    /** Set once, by whatever ends the playback first. */
+    /** Set once when the playback ends. */
     private final AtomicReference<Teardown> teardown = new AtomicReference<>();
     private final AtomicReference<ViewerRewriter> rewriter = new AtomicReference<>();
-    /** The recorded world the viewer watches; the frames it is given are of this world or of none. */
+    /** The recorded world the viewer watches. The frames it is given are of this world or of none. */
     private final AtomicReference<String> viewedWorld = new AtomicReference<>();
     private volatile Consumer<BlockInteraction> blockInteractions;
     private SceneModel model;
@@ -190,7 +190,7 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
         requireUsable("rebuild");
         List<RawPacketFrame> replayed = replayable(frames, PlaybackEmissionMode.RECONSTRUCTION);
         String world = viewedWorld.get();
-        // The new model is built aside; the old scene stays readable until it replaces it.
+        // The new model is built aside. The old scene stays readable until it replaces it.
         SceneModel rebuilt = parts.newScene();
         observe(rebuilt, world, replayed);
         synchronized (shownLock) {
@@ -296,9 +296,8 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
     }
 
     /**
-     * Ends the playback and returns once nothing of it is left on the
-     * viewer's connection, also when a failure ended it before. An
-     * integration may move the viewer back right after.
+     * Ends the playback and returns when it is removed from the viewer's connection. Also works
+     * after a failure. An integration may move the viewer back right after.
      */
     @Override
     public void close() {
@@ -337,7 +336,7 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
 
     /**
      * Reads the viewer's use and attack packets aimed at replay entities, and
-     * its clicks on recorded containers, and hands them to the playback; the
+     * its clicks on recorded containers, and hands them to the playback. The
      * server never sees them.
      */
     @Override
@@ -408,7 +407,7 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
     }
 
     private void processFrame(String world, RawPacketFrame frame) {
-        // A client can only apply packets of the world it is in; a chunk of
+        // A client can only apply packets of the world it is in. A chunk of
         // another dimension has a different height and breaks the connection.
         // What was queued before the viewer changed worlds is out of date.
         if (isTerminal() || !Objects.equals(world, viewedWorld.get())) {
@@ -458,7 +457,7 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
         writer.write(encoded);
     }
 
-    /** Adds the gate and the replay writer; on the event loop, unless the playback already ended. */
+    /** Adds the gate and the replay writer. On the event loop, unless the playback already ended. */
     private void install() {
         if (isTerminal()) {
             return;
@@ -477,7 +476,7 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
         }
     }
 
-    /** The queue; the writer's callbacks reach it only after the constructor installed the anchor. */
+    /** The queue. The writer's callbacks reach it only after the constructor installed the anchor. */
     private ViewerOutboundQueue queue() {
         return queue;
     }
@@ -562,7 +561,7 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
         try {
             step.run();
         } catch (Throwable ignored) {
-            // The viewer disconnected or the server stops; the other steps still run.
+            // The viewer disconnected or the server stops. The other steps still run.
         }
     }
 

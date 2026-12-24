@@ -32,7 +32,7 @@ public final class DiagnosticsAuditLog {
     }
 
     /**
-     * Appends what a sender did, with the time; callable from any thread.
+     * Appends what a sender did, with the time. Callable from any thread.
      *
      * @param sender who did it
      * @param what what was done, without keys or links
@@ -47,7 +47,7 @@ public final class DiagnosticsAuditLog {
      *
      * @param time when it happened
      * @param sender name of who did it
-     * @param senderId their ID; {@code null} without one
+     * @param senderId their ID, {@code null} without one
      * @param what what was done
      * @return the line
      */

@@ -14,7 +14,7 @@ public record ArrayNode(List<Node> elements) implements Node, Iterable<Node> {
 
     private static final ArrayNode EMPTY = new ArrayNode(List.of());
 
-    /** Copies the list; rejects {@code null} elements (use {@link NullNode}). */
+    /** Copies the list. Rejects {@code null} elements (use {@link NullNode}). */
     public ArrayNode {
         elements = List.copyOf(Objects.requireNonNull(elements, "elements"));
     }

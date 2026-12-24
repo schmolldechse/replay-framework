@@ -8,7 +8,7 @@ import java.util.function.Supplier;
 
 /**
  * One look at a subject on the server thread. A subject that is in the
- * coverage is seen every tick; its state is only looked at when it may have
+ * coverage is seen every tick. Its state is only looked at when it may have
  * changed.
  *
  * <p>The signature changes whenever the recorded state does. Only when it
@@ -16,11 +16,11 @@ import java.util.function.Supplier;
  * {@link Reading} and publishes it.</p>
  *
  * @param subject the subject and its display label
- * @param changed whether the state may have changed since the last tick; when
+ * @param changed whether the state may have changed since the last tick, when
  *                it is {@code false}, the signature is only asked for if the
  *                subject is new to the recording
  * @param signature computes a value that changes whenever the recorded state changes
- * @param reading takes a reading of the complete state; only called when it
+ * @param reading takes a reading of the complete state, only called when it
  *                is published
  */
 public record SubjectSample(

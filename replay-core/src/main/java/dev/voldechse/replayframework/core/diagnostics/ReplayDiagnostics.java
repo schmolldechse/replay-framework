@@ -82,7 +82,7 @@ public final class ReplayDiagnostics implements AutoCloseable {
 
     /**
      * Refreshes one recording observation, including its current queue size.
-     * Terminal recordings are ignored; removing them is the job of
+     * Terminal recordings are ignored. Removing them is the job of
      * {@link #recordingFinished(RecordingSessionId)}.
      */
     public void recordingUpdated(RecordingSession session, long queuedBytes) {

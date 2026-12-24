@@ -72,7 +72,7 @@ class SceneTracksTest {
         assertTrue(played.get(nether).closed);
     }
 
-    /** The terrain is most of a replay; a place for a viewer is found without it. */
+    /** The terrain is most of a replay. A place for a viewer is found without it. */
     @Test
     void looksForAPlaceForTheViewerWithoutTheTerrain() throws IOException {
         TestTrack scene = track(1, List.of(frame(20L, 2)));

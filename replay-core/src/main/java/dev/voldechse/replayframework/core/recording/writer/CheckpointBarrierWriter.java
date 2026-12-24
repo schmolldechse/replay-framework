@@ -43,7 +43,7 @@ import java.util.function.Supplier;
 final class CheckpointBarrierWriter {
     private final CheckpointScheduler scheduler;
     private final TrackSet tracks;
-    /** How long a capture may take; spreading a large scope over ticks is slow by design. */
+    /** How long a capture may take. A large scope is spread over many ticks and takes long. */
     private static final java.time.Duration CAPTURE_TIMEOUT = java.time.Duration.ofMinutes(2);
     private static final java.time.Duration POLL = java.time.Duration.ofMillis(20);
     private final LongSupplier recordingStartCaptureTimeNanos;
@@ -62,7 +62,7 @@ final class CheckpointBarrierWriter {
                 Objects.requireNonNull(recordingStartCaptureTimeNanos, "recordingStartCaptureTimeNanos");
     }
 
-    /** The barrier due after the last written packet, if any; none once the recording has ended. */
+    /** The barrier that is due after the last written packet. Empty if there is none or the recording has ended. */
     Optional<BarrierCheckpointRequest> due(long lastElapsedNanos, long lastServerTick) {
         if (end.get().isPresent()) {
             return Optional.empty();
@@ -134,11 +134,10 @@ final class CheckpointBarrierWriter {
     }
 
     /**
-     * Waits for the adapter's capture, which needs the server thread over
-     * several ticks. What the recording captures meanwhile waits in the session
-     * queue, whose byte limit ends the recording if the window is too long for
-     * it. The wait ends with the recording, whatever becomes of the capture then,
-     * or after {@link #CAPTURE_TIMEOUT}.
+     * Waits for the adapter's capture, which needs the server thread over several ticks. What the
+     * recording captures meanwhile waits in the session queue, whose byte limit ends the recording
+     * if the window is too long for it. The wait ends when the recording ends or after {@link
+     * #CAPTURE_TIMEOUT}.
      *
      * @throws Abandoned when the recording ended before the window closed
      */
@@ -176,7 +175,7 @@ final class CheckpointBarrierWriter {
         }
     }
 
-    /** The recording ended before the window of a requested barrier closed; the barrier is left out. */
+    /** The recording ended before the window of a requested barrier closed. The barrier is left out. */
     static final class Abandoned extends RuntimeException {
         private Abandoned() {
             super("checkpoint abandoned: the recording has ended", null, false, false);

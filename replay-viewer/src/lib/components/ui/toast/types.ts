@@ -34,7 +34,7 @@ export interface ToastOptions<Data = unknown> {
 	variant?: ToastVariant;
 	/** `high` is announced at once. */
 	priority?: ToastPriority;
-	/** Milliseconds, at least 5000; `null` stays until dismissed. */
+	/** Milliseconds, at least 5000. With `null` the toast stays until it is dismissed. */
 	duration?: number | null;
 	action?: ToastAction;
 	dismissible?: boolean;
@@ -53,7 +53,7 @@ export type ToastRecord<Data = unknown> = Readonly<
 		variant: ToastVariant;
 		priority: ToastPriority;
 		dismissible: boolean;
-		/** Grows with every change; the time starts anew. */
+		/** Increases with every change and restarts the time. */
 		revision: number;
 		/** Dismissed and on its way out. */
 		ending: boolean;
@@ -86,7 +86,7 @@ export interface ToastProviderProps {
 	controller?: ToastController;
 	/** How many toasts of the stack are shown. */
 	limit?: number;
-	/** For toasts without a `duration`; errors and loading toasts stay. */
+	/** For toasts without a `duration`. Errors and loading toasts stay. */
 	defaultDuration?: number | null;
 	pauseWhenPageHidden?: boolean;
 	label?: string;
@@ -97,7 +97,7 @@ export interface ToastViewportProps extends Omit<HTMLAttributes<HTMLElement>, "c
 	position?: ToastPosition;
 	/** Moves the focus to the newest toast and back. */
 	hotkey?: string;
-	/** Renders one toast; without it the default toast is rendered. */
+	/** Renders one toast. Without it the default toast is used. */
 	children?: Snippet<[ToastRecord]>;
 	ref?: HTMLElement | null;
 }

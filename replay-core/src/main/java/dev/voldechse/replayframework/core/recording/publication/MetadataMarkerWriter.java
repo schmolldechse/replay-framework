@@ -15,7 +15,7 @@ import java.util.Set;
 
 /**
  * Writes the markers of a recording into its metadata. They are part of what
- * the recording leaves, so they make no revision; writing them again changes
+ * the recording leaves, so they make no revision. Writing them again changes
  * nothing.
  */
 public final class MetadataMarkerWriter implements ReplayFinalizer.MarkerWriter {
@@ -46,7 +46,7 @@ public final class MetadataMarkerWriter implements ReplayFinalizer.MarkerWriter 
         return values.with(KEY, MetadataValues.encode(ReplayMarkers.KEY, ReplayMarkers.normalize(merged)));
     }
 
-    /** The stored markers; none when somebody stored a value there that is no list of markers. */
+    /** The stored markers, or none if the stored value is not a list of markers. */
     @SuppressWarnings("unchecked")
     private static List<Marker> stored(Optional<Node> value) {
         try {

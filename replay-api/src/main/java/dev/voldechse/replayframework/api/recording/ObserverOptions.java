@@ -8,7 +8,7 @@ import java.util.OptionalInt;
  * How the virtual observers of a recording behave.
  *
  * <p>Virtual observers receive the scene on the recording's behalf. Fixed
- * observers cover the bounded regions of a scope; companion observers follow
+ * observers cover the bounded regions of a scope. Companion observers follow
  * players through whole worlds and stay where a player left, died or logged
  * out. No budget is limited by default.</p>
  */
@@ -48,12 +48,12 @@ public final class ObserverOptions {
         return gracePeriod;
     }
 
-    /** {@return the most fixed observers one region may use; empty means unlimited} */
+    /** {@return the most fixed observers one region may use, empty means unlimited} */
     public OptionalInt maxEyesPerRegion() {
         return maxEyesPerRegion;
     }
 
-    /** {@return the most players followed at once; empty means unlimited} */
+    /** {@return the most players followed at once, empty means unlimited} */
     public OptionalInt maxCompanions() {
         return maxCompanions;
     }
@@ -92,7 +92,7 @@ public final class ObserverOptions {
         }
 
         /**
-         * Limits the fixed observers of one region; the recording fails to start above it.
+         * Limits the fixed observers of one region. The recording fails to start above it.
          *
          * @param maxEyes the limit, at least 1
          * @return this builder
@@ -116,9 +116,9 @@ public final class ObserverOptions {
         }
 
         /**
-         * Limits the players followed at once; further players are not followed.
+         * Limits the players followed at once. Further players are not followed.
          *
-         * @param maxCompanions the limit; 0 follows nobody
+         * @param maxCompanions the limit, 0 follows nobody
          * @return this builder
          */
         public Builder maxCompanions(int maxCompanions) {

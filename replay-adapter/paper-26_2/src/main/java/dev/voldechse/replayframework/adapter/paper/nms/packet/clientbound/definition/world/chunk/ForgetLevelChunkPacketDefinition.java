@@ -18,7 +18,7 @@ import net.minecraft.world.level.ChunkPos;
  * <p>The packet unloads a chunk column from the receiving client's view. Paper
  * encodes its signed X/Z coordinates as one packed long. Preserve the native
  * {@link ChunkPos} exactly and send the recorded unload so stale terrain is
- * removed from the observer's scene; the packet contains no playback identity
+ * removed from the observer's scene. The packet contains no playback identity
  * and its position is also part of checkpointed chunk state.</p>
  */
 final class ForgetLevelChunkPacketDefinition extends RebuildingPacketDefinition<

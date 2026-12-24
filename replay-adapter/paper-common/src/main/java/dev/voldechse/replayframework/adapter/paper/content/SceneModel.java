@@ -37,7 +37,7 @@ import org.bukkit.potion.PotionEffectType;
  * decodes packets of an entity only when the model knows it.</p>
  *
  * <p>A seek that resets the view builds a new model from the checkpoint and
- * frames; the playback shows it in place of the old one in one step.</p>
+ * frames. The playback shows it in place of the old one in one step.</p>
  */
 public final class SceneModel {
 

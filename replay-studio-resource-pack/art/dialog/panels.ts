@@ -28,8 +28,8 @@ panel("list", 476, 306, {
 
   + iconButton(211, 273, 36, 22, "left", 12) + iconButton(375, 273, 36, 22, "right", 12));
 
-// The head band is one line and a half lower than the texts it holds sit, so it is 34 units high
-// and the tile and the button in it sit 1 unit higher to centre them with the two lines.
+// The band at the top is 34 units high. The tile and the button in it are moved up by 1 unit to
+// center them with the two lines of text.
 const CARDS = [[14, 76], [100, 76], [186, 130]];
 function detail(name: string, lines: number, staff: boolean): void {
   panel(name, 330, lines * 9, {

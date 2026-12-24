@@ -50,7 +50,7 @@ public final class ReplayContent {
     private final Map<String, RecordedWorld> worlds;
     private final Map<UUID, RecordedSubject> subjects;
     private final MissingEntries missing;
-    /** What was read so far; {@code null} once the replay is deleted. */
+    /** What was read so far, {@code null} once the replay is deleted. */
     private volatile Reading reading;
 
     /**
@@ -121,7 +121,6 @@ public final class ReplayContent {
         return reading().replay().manifest();
     }
 
-    /** The packets of the replay. */
     public ReplayPackets packets() {
         return reading().packets();
     }
@@ -131,7 +130,6 @@ public final class ReplayContent {
         return missing.soFar();
     }
 
-    /** The reader of a track. */
     public TrackReader track(TrackSpec track) throws IOException {
         return ask(read -> read.replay().track(track));
     }
@@ -141,17 +139,17 @@ public final class ReplayContent {
         return ask(read -> read.scenes().players(position));
     }
 
-    /** Every entity of a world at a position; none when the replay does not have the world. */
+    /** Every entity of a world at a position, none when the replay does not have the world. */
     public List<RecordedEntity> entities(String world, Duration position) throws IOException {
         return ask(read -> read.scenes().entities(world, position)).stream().map(this::withSubject).toList();
     }
 
-    /** The state of a subject at a position; empty while it was not part of the recording. */
+    /** The state of a subject at a position, empty while it was not part of the recording. */
     public Optional<SubjectState> state(RecordedSubject subject, Duration position) throws IOException {
         return ask(read -> read.subjects().state(subject, position));
     }
 
-    /** The contents of a container at a position; empty when there is none. */
+    /** The contents of a container at a position, empty when there is none. */
     public Optional<SubjectState> container(String world, BlockPosition block, Duration position) throws IOException {
         return ask(read -> read.containers().contents(world, block, position));
     }
@@ -169,7 +167,7 @@ public final class ReplayContent {
         return current;
     }
 
-    /** Asks what was read. A question that fails because the replay is deleted meanwhile says so. */
+    /** Asks what was read. If the replay is deleted in the meantime, questions fail with the matching exception. */
     private <T> T ask(Question<T> question) throws IOException {
         Reading current = reading();
         try {

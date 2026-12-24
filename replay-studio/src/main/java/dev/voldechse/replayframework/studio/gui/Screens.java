@@ -127,7 +127,8 @@ public final class Screens implements Listener, AutoCloseable {
         session.actions = actions;
         // The client keeps 2 units free on each side of a label.
         int buttonWidth = layout.buttonWidth() + 4;
-        // Buttons next to each other have 2 units between them; a field is as wide as all of them.
+        // Buttons next to each other have 2 units between them. An input is as wide as all of them
+        // together.
         int columns = layout.columns();
         Controls controls = new Controls(columns * buttonWidth + (columns - 1) * 2);
         screen.controls(frame.state, controls, frame.actions());
@@ -153,7 +154,7 @@ public final class Screens implements Listener, AutoCloseable {
         player.showDialog(Dialog.create(factory -> factory.empty().base(base).type(type)));
     }
 
-    /** The button that ends the session; the client closes the dialog by itself. */
+    /** The button that ends the session. The client closes the dialog by itself. */
     private ActionButton closing(ActionButton close, Player player, Session session) {
         return ActionButton.create(close.label(), null, close.width(), DialogAction.customClick(
                 (response, audience) -> sessions.remove(player.getUniqueId(), session),

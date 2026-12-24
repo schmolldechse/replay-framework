@@ -11,7 +11,7 @@ import java.io.Writer;
 
 /**
  * A text format of documents. Each format lives in its own sub-package, such
- * as {@code format.json.JsonFormat}; nodes and codecs do not depend on any of
+ * as {@code format.json.JsonFormat}. Nodes and codecs do not depend on any of
  * them, so another format can be added without touching the rest.
  *
  * <p>Formats are immutable and thread-safe.</p>
@@ -37,7 +37,7 @@ public interface DocumentFormat {
     /**
      * Reads one value. A leading byte order mark is skipped.
      *
-     * @param reader the text; not closed
+     * @param reader the text, not closed
      * @return the value
      * @throws IOException when reading fails
      * @throws DocumentException when the text is malformed or exceeds a limit
@@ -49,7 +49,7 @@ public interface DocumentFormat {
      *
      * @param node the value
      * @param style the layout
-     * @param writer the target; flushed, not closed
+     * @param writer the target, flushed, not closed
      * @throws IOException when writing fails
      */
     void write(Node node, Style style, Writer writer) throws IOException;

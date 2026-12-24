@@ -9,7 +9,7 @@ import java.util.Objects;
  * @param stallThreshold a stall longer than this is reported
  * @param slowLoadThreshold a segment load longer than this is reported
  * @param reloadWindow a segment loaded again within this time after its eviction is reported
- * @param logAlerts whether a threshold that is crossed is logged as a warning; the event is raised either way
+ * @param logAlerts whether a threshold that is crossed is logged as a warning, the event is raised either way
  * @param logOnClose whether a one-line summary is logged when a session closes
  */
 public record PlaybackDiagnosticsSettings(

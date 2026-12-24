@@ -63,7 +63,7 @@ public final class FieldWalker {
     }
 
     /**
-     * A named child of a node; unlike {@link Map#entry} it may hold
+     * A named child of a node. Unlike {@link Map#entry} it may hold
      * {@code null}.
      *
      * @param name child name
@@ -74,7 +74,7 @@ public final class FieldWalker {
         return new AbstractMap.SimpleImmutableEntry<>(name, value);
     }
 
-    /** The state of one tree being built; rules create their nodes through it. */
+    /** The state of one tree being built. Rules create their nodes through it. */
     public final class Walk {
 
         private final Set<Object> path = Collections.newSetFromMap(new IdentityHashMap<>());

@@ -46,7 +46,7 @@ final class RawNumbers {
         this.event = numbers.packets().indexOf("minecraft:level_event");
     }
 
-    /** The frame with the numbers of this server; the same one when it has none of the recording. */
+    /** The frame with the numbers of this server. The same frame if it contains no such numbers. */
     RawPacketFrame translate(RawPacketFrame frame) {
         int id = frame.packetId();
         if (id == chunk && recorded.renumbers(Registries.BIOME)) {

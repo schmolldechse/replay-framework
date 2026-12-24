@@ -31,7 +31,7 @@ final class HoverItems {
     private HoverItems() {
     }
 
-    /** The message with items of this server only; empty when the packet is no message. */
+    /** The message with items of this server only, empty when the packet is no message. */
     static Optional<RawPacketFrame> known(RawPacketFrame frame, PayloadNumbers numbers, HolderLookup.Provider server) {
         if (!MESSAGES.contains(numbers.packets().get(frame.packetId()))) {
             return Optional.empty();

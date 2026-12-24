@@ -10,10 +10,9 @@ import net.minecraft.world.phys.Vec3;
  * the direction it comes from, because a client would not hear it from where it
  * is.
  *
- * <p>A recording keeps the true place, and the playback does for its viewer
- * what the server does for a player. The recorded sound says so itself: its
- * range is the distance, negated. The range of any other sound says how far it
- * is heard, and is never negative.</p>
+ * <p>A recording keeps the true place, and the playback does for its viewer what the server does
+ * for a player. The recorded sound has the negated distance as its range. The range of any other
+ * sound says how far it is heard, and is never negative.</p>
  *
  * @param sound the sound as the game has it
  * @param distance how far from its listener it is played, in blocks
@@ -28,7 +27,7 @@ public record ListenerSound(SoundEvent sound, float distance) {
         }
     }
 
-    /** Reads a recorded sound; empty when it is played where it is. */
+    /** Reads a recorded sound, empty when it is played where it is. */
     public static Optional<ListenerSound> read(SoundEvent recorded) {
         return recorded.fixedRange()
                 .filter(range -> range < 0.0F)

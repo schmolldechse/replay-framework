@@ -1,7 +1,6 @@
 // The relay itself: sessions of one host and any number of browsers, and the
-// forwarding between them. It knows no key, reads no content and stores
-// nothing; what it forwards is encrypted end to end. How the connections are
-// made is the caller's matter, so this part knows no web server.
+// forwarding between them. It has no key and stores nothing. What it forwards is encrypted end to
+// end. The caller creates the connections, so this part does not depend on a web server.
 import { TokenBucket } from "./rate";
 import { CLIENT_PREFIX_BYTES, CloseCode, type HostToRelay, type RelayToHost } from "./wire";
 
@@ -14,7 +13,7 @@ export interface Peer {
 /** What the relay needs from a connection after accepting it. */
 export interface Connection {
 	receive(data: string | Uint8Array): void;
-	/** The connection is gone; may be called more than once. */
+	/** The connection was closed. May be called more than once. */
 	closed(): void;
 }
 

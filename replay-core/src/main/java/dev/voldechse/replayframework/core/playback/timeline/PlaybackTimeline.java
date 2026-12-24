@@ -39,7 +39,7 @@ import java.util.function.Supplier;
  * One viewer's playback: where it is, what it does and what the viewer sees.
  *
  * <p>All of it belongs to one thread, the {@link Owner}. Commands are handed
- * to it and take effect in the order they were given; what blocks, such as
+ * to it and take effect in the order they were given. What blocks, such as
  * reading a scene or moving the viewer, runs elsewhere and comes back to it.
  * Other threads only see the last {@link View} it published.</p>
  *
@@ -148,7 +148,7 @@ public final class PlaybackTimeline {
         owner.bind(this::pass, this::fail);
     }
 
-    /** What other threads see of the playback; always replaced as a whole. */
+    /** What other threads see of the playback, always replaced as a whole. */
     private record View(PlaybackStatus status, PlaybackClock clock, BufferWindow window) {
 
         boolean over() {
@@ -249,17 +249,15 @@ public final class PlaybackTimeline {
     }
 
     /**
-     * Switches the recorded world the viewer watches as one operation: what
-     * was sent for the old world is taken by the viewer first, then the
-     * integration moves the viewer, and the scene of the new world is built at
-     * the same position. Seeks that begin meanwhile wait until the viewer's
-     * world is settled, so nothing of the old world reaches a viewer that has
-     * moved.
+     * Switches the recorded world the viewer watches as one operation: what was sent for the old
+     * world is taken by the viewer first, then the integration moves the viewer, and the scene of
+     * the new world is built at the same position. Seeks that begin in the meantime wait until the
+     * move is finished.
      *
      * @param world the recorded world to show
-     * @param move moves the viewer; its failure leaves the old world in place
+     * @param move moves the viewer, its failure leaves the old world in place
      * @param select checks the viewer's world and plays the tracks of the new
-     *               one; its failure fails the playback, because the client may
+     *               one, its failure fails the playback, because the client may
      *               be in a world the scene cannot be shown in
      */
     public CompletionStage<PlaybackSnapshot> switchWorld(
@@ -298,7 +296,7 @@ public final class PlaybackTimeline {
 
     /**
      * Ends the playback on the calling thread and reports its end before
-     * returning; what it held is freed afterwards. For a viewer that leaves the
+     * returning. What it held is freed afterwards. For a viewer that leaves the
      * server and for the shutdown of the runtime, where the end must reach
      * listeners in the same server tick.
      *
@@ -327,7 +325,7 @@ public final class PlaybackTimeline {
 
     // From here on everything runs on the owner's thread.
 
-    /** Does what is due now and tells the owner when to look again. */
+    /** Runs what is due and returns when the next pass is needed. */
     private long pass() {
         if (view.get().over()) {
             return Owner.IDLE;
@@ -422,7 +420,7 @@ public final class PlaybackTimeline {
                 answer));
     }
 
-    /** Begins a seek in place of whatever the playback does. */
+    /** Begins a seek and replaces the current activity. */
     private void begin(Seek seek) {
         boolean play = switch (state) {
             case Opening opening -> opening.play();
@@ -476,7 +474,7 @@ public final class PlaybackTimeline {
                 return;
             }
             if (failure == null) {
-                // The viewer is there; whatever is shown next is shown in the new world.
+                // The viewer is there. From now on frames are shown in the new world.
                 change.select().run();
                 viewer.viewWorld(change.world());
             } else {
@@ -535,7 +533,7 @@ public final class PlaybackTimeline {
         return state instanceof Seeking seeking && seeking.seek() == seek && !view.get().over();
     }
 
-    /** Ends the playback because of a failure; the first one counts. */
+    /** Ends the playback because of a failure. Only the first failure is reported. */
     private void fail(Throwable cause) {
         Throwable failure = FailureTranslator.unwrap(cause);
         if (publishEnd(PlaybackStatus.FAILED)) {
@@ -587,10 +585,9 @@ public final class PlaybackTimeline {
     }
 
     /**
-     * Shows other threads what the playback is now and tells the listener what
-     * changed.
+     * Publishes the current view and reports the changes to the listener.
      *
-     * @return whether the playback goes on; nothing is published after its end
+     * @return whether the playback goes on, nothing is published after its end
      */
     private boolean publish() {
         View previous = view.get();
@@ -617,7 +614,7 @@ public final class PlaybackTimeline {
         return true;
     }
 
-    /** Publishes the end of the playback, from any thread; whether this call was the one to end it. */
+    /** Publishes the end of the playback from any thread. Returns whether this call ended it. */
     private boolean publishEnd(PlaybackStatus status) {
         long now = nowNanos.getAsLong();
         View previous = view.getAndUpdate(last -> last.over()

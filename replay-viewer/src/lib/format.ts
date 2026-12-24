@@ -9,7 +9,7 @@ export const compact = (value: number) => compactFormat.format(value);
 
 const moment = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
 
-/** A point in time in the browser's time zone; what cannot be read stays as it came. */
+/** A point in time in the browser's time zone. What cannot be read stays as it came. */
 export function dateTime(timestamp: string): string {
 	const time = new Date(timestamp);
 	return Number.isNaN(time.getTime()) ? timestamp : moment.format(time);

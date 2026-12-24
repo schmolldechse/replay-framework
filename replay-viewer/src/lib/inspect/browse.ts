@@ -1,6 +1,5 @@
 // Looking through the packets of one track: filter, pages, searching on where
-// pages come back empty, and the selected packet. It knows no view and no
-// connection, only a source of packets.
+// pages come back empty, and the selected packet. It only depends on a source of packets.
 import type { PacketDetail, PacketPage, PacketQuery, PacketRef, PacketSummary } from "../generated/inspector";
 
 export interface PacketSource {
@@ -10,7 +9,7 @@ export interface PacketSource {
 
 export interface Filter {
 	track: number;
-	/** Packet types to list; none lists every type. */
+	/** Packet types to list. An empty list means every type. */
 	packetIds: number[];
 	fromNanos?: number;
 	/** Last position to list, to the millisecond. */
@@ -22,7 +21,7 @@ export type ListStatus =
 	| "loading"
 	/** More packets follow. */
 	| "more"
-	/** Nothing was found for a while, or the search was stopped; it can go on. */
+	/** Nothing was found for a while, or the search was stopped. It can go on. */
 	| "paused"
 	| "done"
 	/** The list holds as many packets as it keeps. */
@@ -33,7 +32,7 @@ export interface BrowseState {
 	filter?: Filter;
 	rows: PacketSummary[];
 	status: ListStatus;
-	/** Where the next page starts; its segment tells how far the search is. */
+	/** Where the next page starts. Its segment tells how far the search is. */
 	next?: PacketRef;
 	error?: string;
 	selected?: PacketRef;
@@ -73,7 +72,7 @@ export class PacketBrowser {
 		this.#limits = { ...DEFAULTS, ...limits };
 	}
 
-	/** Takes a new source, for example after reconnecting; what was loaded stays. */
+	/** Takes a new source, for example after reconnecting. What was loaded stays. */
 	use(source: PacketSource): void {
 		this.stop();
 		this.#source = source;

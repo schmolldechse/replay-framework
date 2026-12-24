@@ -46,7 +46,7 @@ final class SetBorderCenterPacketDefinition extends RebuildingPacketDefinition<
 
     @Override
     protected ClientboundSetBorderCenterPacket rebuild(Value value) {
-        // Paper exposes only a WorldBorder constructor; decode the exact
+        // Paper exposes only a WorldBorder constructor. Decode the exact
         // two-double wire shape instead of sourcing unrelated border state.
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {

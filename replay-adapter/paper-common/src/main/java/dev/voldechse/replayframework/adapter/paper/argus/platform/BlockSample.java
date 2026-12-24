@@ -10,7 +10,7 @@ import java.util.function.Supplier;
  *
  * @param position the block's position
  * @param signature a value that changes whenever the recorded state changes
- * @param packet builds the native packet that carries the complete state; only
+ * @param packet builds the native packet that carries the complete state, only
  *               called when it is published
  */
 public record BlockSample(BlockPosition position, long signature, Supplier<Object> packet) {

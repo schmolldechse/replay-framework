@@ -12,10 +12,9 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Reads a track at any position when somebody asks, not while it plays. It
- * keeps the segments the last question needed, because the next one is
- * usually about a moment close by. Reading blocks; questions are answered
- * one after the other.
+ * Reads a track at any position on request. It keeps the segments the last question needed, because
+ * the next one is usually about a moment close by. Reading blocks. Questions are answered one after
+ * the other.
  */
 public final class PositionReader {
 

@@ -23,7 +23,7 @@ import net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket;
  * <p>The public packet constructor rebuilds flags from four booleans and gets its
  * amplifier from {@code MobEffectInstance}, whose constructor clamps the value.
  * Replacing only the leading entity-ID VarInt preserves the complete wire
- * payload, including raw amplifier values and reserved flag bits; the native
+ * payload, including raw amplifier values and reserved flag bits. The native
  * connection codec still validates both decoded packet instances.</p>
  */
 final class UpdateMobEffectPacketDefinition
@@ -148,7 +148,7 @@ final class UpdateMobEffectPacketDefinition
         }
     }
 
-    /** The server hook reports each change of an entity's effects; no eye receives them. */
+    /** The server hook reports each change of an entity's effects. No eye receives them. */
     @Override
     public RecipientCopies recipientCopies() {
         return RecipientCopies.sentByServer();

@@ -18,14 +18,14 @@
 	import { createDataTableState, DataTable, type DataTableColumn } from "#lib/components/ui/table/index.ts";
 	import { bytes, compact, count, share, shortName } from "#lib/format.ts";
 
-	/** The types a bar shows one by one; the others are one part together. */
+	/** The types a bar shows one by one. The others are one part together. */
 	const PARTS = 10;
 	const ALL = "all";
 
 	const open = getReportContext();
 
 	let trackId = $state(ALL);
-	/** Chosen by a click; pointing at another type shows that one while it lasts. */
+	/** Chosen by a click. Pointing at another type shows that one while it lasts. */
 	let pinned = $state<string>();
 	let pointed = $state<string>();
 	let table = $state(createDataTableState({ sorting: { columnId: "bytes", direction: "descending" }, pageSize: 25 }));

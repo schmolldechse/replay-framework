@@ -14,10 +14,9 @@ import java.util.concurrent.Callable;
 /** How the viewer's scene gets to a position. */
 sealed interface SceneRoute {
 
-    /** The position. */
     long targetNanos();
 
-    /** Prepares reading what the route needs; the work blocks and runs elsewhere. */
+    /** Prepares reading what the route needs. The work blocks and runs elsewhere. */
     Callable<PlaybackData.Excerpt> read(PlaybackData data);
 
     /** Shows the viewer what was read. */
@@ -58,7 +57,7 @@ sealed interface SceneRoute {
 
         @Override
         public void show(PlaybackData.Excerpt read, ViewerStream viewer) {
-            // The checkpoint stands for every frame at its time; none of them follows it.
+            // The checkpoint contains all frames at its time, so none of them is shown again.
             FrameCursor last = FrameCursor.afterAllAt(barrier.elapsedNanos());
             if (!read.frames().isEmpty()) {
                 last = FrameCursor.at(read.frames().getLast());

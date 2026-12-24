@@ -559,8 +559,8 @@ public final class LocalReplayStorage implements ReplayStorage {
 
     private void deleteOwnedTree(Path namespaceRoot, Path replayPath) throws IOException {
         ensureNoSymlinkComponents(root, namespaceRoot);
-        // A symlink at the UUID leaf is deleted as a link, never traversed; only its parent
-        // namespace must be verified before the bounded visitor is allowed to run.
+        // A symbolic link at this place is deleted and not followed. Only the parent directory has
+        // to be verified before the visitor runs.
         ensureNoSymlinkComponents(namespaceRoot, replayPath.getParent());
         deleteTree(replayPath);
     }
@@ -577,11 +577,11 @@ public final class LocalReplayStorage implements ReplayStorage {
     }
 
     private enum StorageState {
-        /** Open staging accepts artifact puts; the replay is not published. */
+        /** Open staging accepts artifact puts. The replay is not published. */
         OPEN,
         /** Publish holds the per-replay write lock while moving the staging directory. */
         PUBLISHING,
-        /** The directory move succeeded; this handle cannot mutate the replay. */
+        /** The directory move succeeded. This handle cannot mutate the replay. */
         PUBLISHED,
         /** Delete invalidated this handle and removed the replay-owned paths. */
         DELETED

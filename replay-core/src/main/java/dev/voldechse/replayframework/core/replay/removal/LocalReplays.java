@@ -16,9 +16,9 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * Everything this server keeps of replays, under one rule: it goes with the
- * replay. A replay deleted on this server is {@linkplain #drop dropped} at
- * once; {@link #sweep} finds those another server deleted.
+ * Everything this server keeps of replays. It is removed together with the replay. A replay deleted
+ * on this server is {@linkplain #drop dropped} at once. {@link #sweep} finds those another server
+ * deleted.
  */
 public final class LocalReplays {
     private static final System.Logger LOGGER = System.getLogger(LocalReplays.class.getName());
@@ -34,7 +34,7 @@ public final class LocalReplays {
 
     /**
      * @param kept everything that is kept
-     * @param status the catalog status of a replay; empty when the catalog does not know it
+     * @param status the catalog status of a replay, empty when the catalog does not know it
      * @param clock measures the grace
      * @param grace how long the catalog must not know a replay before its data goes, so that a
      *              server started with the wrong database can be stopped again
@@ -65,9 +65,8 @@ public final class LocalReplays {
     }
 
     /**
-     * Removes what is kept of replays that are being deleted or that the
-     * catalog has not known for the grace. A replay the catalog cannot be
-     * asked about is left alone.
+     * Removes what is kept of replays that are being deleted or that the catalog has not known for
+     * the grace. A replay is kept if the catalog cannot be reached.
      */
     synchronized void sweep() {
         Set<ReplayId> replays = new LinkedHashSet<>();

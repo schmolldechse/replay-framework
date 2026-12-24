@@ -5,14 +5,13 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * The content of {@code diagnostics.json}: how a replay was recorded, what
- * it contains per track and segment, and the server load while it was
- * recorded. See {@code docs/diagnostics.md}.
+ * The content of {@code diagnostics.json}: how a replay was recorded, what it contains per track
+ * and segment, and the server load while it was recorded.
  *
  * <p>The file belongs to the optional feature
  * {@link dev.voldechse.replayframework.format.ReplayFeatures#DIAGNOSTICS}.
  * Values that were not set or not measured are {@code null}. Readers ignore
- * fields they do not know; {@link #schema()} changes only when the meaning
+ * fields they do not know. {@link #schema()} changes only when the meaning
  * of an existing field changes.</p>
  *
  * @param schema schema version of this file
@@ -75,7 +74,7 @@ public record RecordingDiagnostics(
     }
 
     /**
-     * The recording limits in effect; {@code null} when a limit was not set.
+     * The recording limits in effect, {@code null} when a limit was not set.
      *
      * @param maxSegmentBytes uncompressed bytes after which a segment rotates
      * @param maxSegmentDurationNanos duration after which a segment rotates
@@ -103,7 +102,7 @@ public record RecordingDiagnostics(
      * @param id packet ID
      * @param disposition capture classification
      * @param capturedFromTraffic whether capture takes this type from what the
-     *     server sends, before the recording policy; absent in diagnostics
+     *     server sends, before the recording policy, absent in diagnostics
      *     written before the field
      */
     public record PacketType(

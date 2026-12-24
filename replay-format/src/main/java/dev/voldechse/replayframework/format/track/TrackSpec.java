@@ -12,7 +12,6 @@ public interface TrackSpec {
     /** The identifier of the track, unique within its replay. */
     TrackId id();
 
-    /** The type of the track. */
     TrackType<?> type();
 
     /** What identifies the track within its replay. */
@@ -25,7 +24,7 @@ public interface TrackSpec {
      */
     String displayName();
 
-    /** The recorded world the track belongs to; empty when it belongs to none. */
+    /** The recorded world the track belongs to, empty when it belongs to none. */
     default Optional<String> recordedWorld() {
         return Optional.empty();
     }

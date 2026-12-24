@@ -262,7 +262,7 @@
 		font-variant-numeric: tabular-nums;
 	}
 
-	/* One column with the way running down it; from 60rem it runs across. */
+	/* One column from top to bottom. From 60rem on it runs from left to right. */
 	[data-chain] {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);

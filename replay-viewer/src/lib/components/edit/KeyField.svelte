@@ -27,7 +27,7 @@
 	} = $props();
 
 	const tree = $derived(branches(row.shape));
-	/** A problem of the whole value; those of its parts stand with the parts. */
+	/** A problem of the whole value. Those of its parts stand with the parts. */
 	const problem = $derived(row.problems.find((entry) => !entry.path.length)?.message);
 	const now = $derived.by(() => {
 		if (!moved) return undefined;

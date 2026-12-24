@@ -38,7 +38,7 @@ final class ReplayDetailScreen implements Screen<ReplayDetailScreen.State> {
     /** Distance between the texts of two cards, which is the distance of their boxes. */
     private static final int CARD = 86;
 
-    /** What the viewer may do; the summary does not change while the screen is open. */
+    /** What the viewer may do. The summary does not change while the screen is open. */
     record State(boolean play, boolean delete, boolean inspect) {
     }
 
@@ -131,7 +131,7 @@ final class ReplayDetailScreen implements Screen<ReplayDetailScreen.State> {
                 line("replay-studio.gui.detail-adapter.item", Component.text(summary.adapterId()).color(INK)),
                 carrier, statusRow));
         if (state.inspect()) {
-            // The ID is the one thing only the staff needs; the reason is only worth a line when it is not just "playable".
+            // Only staff needs the ID. The reason is left out for playable replays.
             boolean reason = !summary.compatibility().playable();
             Row box = Row.blank().withSprite(reason ? "admin_box_2" : "admin_box_1", 0);
             List<Row> rows = new ArrayList<>();

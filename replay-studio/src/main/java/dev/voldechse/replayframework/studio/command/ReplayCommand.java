@@ -224,10 +224,9 @@ public final class ReplayCommand implements AutoCloseable {
     }
 
     /**
-     * Tells the sender why something failed. A failure the framework reports is
-     * said as it is; one that says a replay, the storage or a recording is broken
-     * is also logged for the operator. Anything else is an unexpected fault: it
-     * is logged as an error and the sender learns only what failed.
+     * Reports a failure to the sender. Failures of the framework are shown with their message.
+     * Failures of a replay, the storage or a recording are also logged for the operator. Everything
+     * else is an unexpected error. It is logged, and the sender only learns what failed.
      *
      * @param failed translation key of the message that tells what failed
      */

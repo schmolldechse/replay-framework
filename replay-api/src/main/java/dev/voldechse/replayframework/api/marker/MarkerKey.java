@@ -33,7 +33,7 @@ public final class MarkerKey<T> {
      *
      * @param key the name of the kind, for example {@code my_plugin:kill}
      * @param type the type of the data
-     * @param codec how the data is written; must encode to an object
+     * @param codec how the data is written. It has to encode to an object
      * @param <T> the type of the data
      */
     public static <T> MarkerKey<T> of(Key key, ValueType<T> type, Codec<T> codec) {

@@ -97,7 +97,7 @@ class StateTracksTest {
 
     @Test
     void aSubjectThatReturnedHasOnlyTheStateSinceItCameBack() throws IOException {
-        // Barrier 0 at 0 s holds a state from the first stretch; the second stretch begins at 4 s.
+        // Barrier 0 at 0 s holds a state from the first stretch. The second stretch begins at 4 s.
         SubjectStates states = subjects(
                 List.of(new Presence(0L, OptionalLong.of(seconds(3))), new Presence(seconds(4), OptionalLong.empty())),
                 Map.of(0, List.of(frame(0L))),

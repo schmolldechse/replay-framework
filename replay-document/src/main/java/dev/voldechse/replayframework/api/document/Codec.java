@@ -47,7 +47,7 @@ public interface Codec<T> {
         return "value";
     }
 
-    /** {@return what the nodes of this codec look like; {@link Shape#any()} when it cannot tell} */
+    /** {@return what the nodes of this codec look like, {@link Shape#any()} when it cannot tell} */
     default Shape shape() {
         return Shape.any();
     }
@@ -90,7 +90,7 @@ public interface Codec<T> {
      *
      * @param description what the codec expects, for error messages
      * @param encoder value to node
-     * @param decoder node to value; may throw {@link DocumentException}
+     * @param decoder node to value, may throw {@link DocumentException}
      * @param <T> the type
      * @return the codec
      */
@@ -121,7 +121,7 @@ public interface Codec<T> {
      * Converts the value on the way in and out, for example a string into a
      * domain type.
      *
-     * @param read converts a decoded value; may throw any runtime exception,
+     * @param read converts a decoded value, may throw any runtime exception,
      *        which becomes {@link DocumentException.Kind#INVALID}
      * @param write converts back before encoding
      * @param <V> the new type
@@ -274,7 +274,7 @@ public interface Codec<T> {
      * An object whose keys stand for values of another type, such as UUIDs.
      *
      * @param writeKey key to text
-     * @param readKey text to key; a runtime exception becomes {@link DocumentException.Kind#INVALID}
+     * @param readKey text to key, a runtime exception becomes {@link DocumentException.Kind#INVALID}
      * @param <K> the key type
      * @return the codec of an unmodifiable map of such values, in key order
      */

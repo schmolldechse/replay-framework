@@ -24,7 +24,7 @@ final class MenuText {
         return Component.translatable(name, arguments);
     }
 
-    /** The line that tells how far a replay that is neither available nor failed has come. */
+    /** The status line of a replay that is neither available nor failed. */
     static Component progress(dev.voldechse.replayframework.api.recording.RecordingStatus status) {
         return muted(switch (status) {
             case INITIALIZING -> key("replay-studio.gui.row-initializing.message");

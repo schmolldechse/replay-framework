@@ -17,12 +17,11 @@ import org.bukkit.potion.PotionEffect;
  * The state of a subject at one position of a replay: what a client knows
  * about itself, or what it would see when opening the subject.
  *
- * <p>The state is made of aspects. An aspect is one kind of state with one
- * value type, named by an {@link Aspect}: a player has its hotbar, its
- * inventory, its equipment, its health and its experience; a chest minecart
- * or a llama has a container. Read one with {@link #aspect(Aspect)}, or show
- * all item sections in order with {@link #sections()}. A subject has the
- * aspects that were recorded for it and no others.</p>
+ * <p>The state is made of aspects. An aspect is one kind of state with one value type, named by an
+ * {@link Aspect}: a player has its hotbar, its inventory, its equipment, its health and its
+ * experience. A chest minecart or a llama has a container. {@link #aspect(Aspect)} returns one of
+ * them and {@link #sections()} all item sections in order. A subject only has the aspects that were
+ * recorded for it.</p>
  */
 public final class SubjectState {
 
@@ -100,7 +99,7 @@ public final class SubjectState {
         }
 
         /**
-         * Sets the value of an aspect; a later call replaces an earlier one.
+         * Sets the value of an aspect. A later call replaces an earlier one.
          *
          * @param aspect the kind of state
          * @param value its value
@@ -122,7 +121,7 @@ public final class SubjectState {
     /**
      * Worn and held items by slot.
      *
-     * @param items the item of each slot; empty slots are left out
+     * @param items the item of each slot, empty slots are left out
      */
     public record Equipment(Map<EquipmentSlot, ItemStack> items) {
         /** Copies the items. */
@@ -139,7 +138,7 @@ public final class SubjectState {
      * One named group of item slots.
      *
      * @param id what the section is, such as {@link #HOTBAR}
-     * @param items one entry per slot; an empty slot holds an empty item
+     * @param items one entry per slot, an empty slot holds an empty item
      * @param selected the selected slot, for a section that has one
      */
     public record Section(Key id, List<ItemStack> items, OptionalInt selected) {
@@ -169,7 +168,7 @@ public final class SubjectState {
     /**
      * Status effects.
      *
-     * @param effects the active effects; each holds the time it had left when it was last sent
+     * @param effects the active effects with the remaining time they had when they were last sent
      */
     public record Effects(List<PotionEffect> effects) {
         /** Copies the effects. */

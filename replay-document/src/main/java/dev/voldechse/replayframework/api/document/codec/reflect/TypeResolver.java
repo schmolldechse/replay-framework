@@ -30,7 +30,7 @@ import java.util.UUID;
 /**
  * Resolves Java types to codecs for {@link TypeCodecs} and {@link RecordCodec}.
  * One resolver serves one resolution, so records that contain themselves
- * terminate. Not thread-safe; never shared.
+ * terminate. Not thread-safe, never shared.
  */
 final class TypeResolver {
 

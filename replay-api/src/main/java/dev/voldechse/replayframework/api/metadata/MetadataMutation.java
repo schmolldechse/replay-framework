@@ -14,11 +14,10 @@ import net.kyori.adventure.key.Key;
 /**
  * Immutable optimistic-locking mutation for one replay's metadata.
  *
- * <p>{@link Builder#put(ReplayMetadataKey, Object)} writes a typed value
- * through its codec. {@link Builder#putRaw(Key, Node)} writes an unregistered
- * key as an opaque document; the service rejects it for a registered key so a
- * codec cannot be bypassed. {@link Builder#remove(Key)} removes a key without
- * requiring a registration.</p>
+ * <p>{@link Builder#put(ReplayMetadataKey, Object)} writes a typed value through its codec. {@link
+ * Builder#putRaw(Key, Node)} writes an unregistered key as an opaque document. The service rejects
+ * it for a registered key so that its codec is always used. {@link Builder#remove(Key)} removes a
+ * key without requiring a registration.</p>
  */
 public final class MetadataMutation {
     private final ReplayId replayId;
@@ -203,7 +202,7 @@ public final class MetadataMutation {
         /**
          * Sets one unregistered custom value as an opaque document.
          *
-         * <p>The service rejects a registered key here; use
+         * <p>The service rejects a registered key here. Use
          * {@link #put(ReplayMetadataKey, Object)} so the codec stays the
          * authority.</p>
          *

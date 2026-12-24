@@ -17,7 +17,7 @@ import java.util.Objects;
 
 /**
  * Writes the session report: the snapshot and metrics of a playback session
- * at one moment. Durations are nanoseconds; absent values are left out. The
+ * at one moment. Durations are nanoseconds, absent values are left out. The
  * schema is {@code session-report.schema.json} in {@code replay-analysis}.
  */
 public final class SessionReportCodec {

@@ -8,7 +8,7 @@ import java.util.List;
  * a terrain. A state that has no such parts is one part.
  *
  * @param key what tells the part from the others of its track
- * @param frames the packets that restore the part, in order; empty in a
+ * @param frames the packets that restore the part, in order, empty in a
  *               stored checkpoint when the part is that of its base
  */
 public record StatePart(long key, List<RawPacketFrame> frames) {
@@ -24,7 +24,7 @@ public record StatePart(long key, List<RawPacketFrame> frames) {
         frames = List.copyOf(frames);
     }
 
-    /** A state that is one part; nothing when it has no packets. */
+    /** A state that consists of one part, or of nothing if there are no packets. */
     public static List<StatePart> single(List<RawPacketFrame> frames) {
         return frames.isEmpty() ? List.of() : List.of(new StatePart(0L, frames));
     }

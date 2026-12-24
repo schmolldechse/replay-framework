@@ -40,7 +40,7 @@ public abstract class MapValue implements WatchValue<SortedMap<Integer, MapValue
     /** Every map the scene refers to now, by its ID, with its own copy of the pixels. */
     protected abstract SortedMap<Integer, State> scan();
 
-    /** The packet for a map; {@code area} is {@code null} when only the icons changed. */
+    /** The packet for a map, {@code area} is {@code null} when only the icons changed. */
     protected abstract Object packet(int id, State state, Area area);
 
     @Override
@@ -98,7 +98,7 @@ public abstract class MapValue implements WatchValue<SortedMap<Integer, MapValue
         return packet(id, state, new Area(0, 0, SIZE, SIZE, state.colors().clone()));
     }
 
-    /** The smallest rectangle that holds every changed pixel; {@code null} without one. */
+    /** The smallest rectangle that holds every changed pixel, {@code null} without one. */
     private static Area changed(byte[] before, byte[] now) {
         if (Arrays.equals(before, now)) {
             return null;

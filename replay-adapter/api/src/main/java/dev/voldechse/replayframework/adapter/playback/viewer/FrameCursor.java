@@ -34,7 +34,7 @@ public record FrameCursor(long elapsedNanos, long serverTick, int sequence) {
      *
      * <p>A full rebuild without delta frames has already applied the
      * checkpoint body for that time. The segment may still contain frames at
-     * the same timestamp before the checkpoint body offset; this cursor keeps
+     * the same timestamp before the checkpoint body offset. This cursor keeps
      * them out of the next pass.</p>
      */
     public static FrameCursor afterAllAt(long elapsedNanos) {

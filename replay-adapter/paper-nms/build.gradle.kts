@@ -33,8 +33,8 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
-// The version modules run these tests, each against its own packets. Here they
-// run only when somebody asks for them, such as an IDE for a single test.
+// The version modules run these tests, each against its own packets. Here they only run on request,
+// for example from an IDE.
 val asked = gradle.startParameter.taskNames.any { it.endsWith("paper-nms:test") }
 tasks.test {
     onlyIf("the version modules run the shared tests") { asked }

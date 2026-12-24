@@ -16,7 +16,7 @@ public final class NmsPacketRegistry {
         return fromSnapshot(version, new NmsProtocolIntrospector().inspect());
     }
 
-    /** Creates a registry from a snapshot; used by the adapter and its tests. */
+    /** Creates a registry from a snapshot. Used by the adapter and its tests. */
     public static PaperPacketRegistry fromSnapshot(AdapterVersion version, ProtocolSnapshot snapshot) {
         return PaperPacketRegistry.fromSnapshot(
                 Objects.requireNonNull(snapshot, "snapshot"), version.packets());

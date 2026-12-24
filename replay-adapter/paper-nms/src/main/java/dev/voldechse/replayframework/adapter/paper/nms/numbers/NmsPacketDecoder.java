@@ -15,9 +15,8 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.Packet;
 
 /**
- * Decodes the packets of one replay into packets of this server: whatever a
- * packet refers to is the entry of this server with the recorded name, and
- * what this server lacks is taken out.
+ * Decodes the packets of one replay into packets of this server: references are changed to the
+ * entry with the recorded name on this server. Entries that do not exist here are removed.
  *
  * <p>It is thread-safe without a lock. The bound protocol is immutable, and
  * its packet codecs are the constants all player connections of the server

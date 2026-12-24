@@ -26,9 +26,8 @@ import org.junit.jupiter.api.Test;
  * Pins the numbers recorded packets carry for items, blocks, entities and the
  * other built-in registries of the game.
  *
- * <p>Run against a hotfix, the test names the registries whose numbers moved.
- * Recordings of the hotfix and of the release are interchangeable only when
- * none that packets refer to did; see {@code docs/adapters/README.md}.</p>
+ * <p>Run against a hotfix, the test names the registries whose numbers moved. Recordings of the
+ * hotfix and of the release are interchangeable only when none that packets refer to did. </p>
  */
 final class GameRegistriesTest {
 

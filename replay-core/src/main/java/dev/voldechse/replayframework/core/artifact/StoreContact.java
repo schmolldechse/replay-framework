@@ -15,9 +15,8 @@ import java.util.function.Predicate;
  * One configured store and what it said when it was last asked for its
  * identity.
  *
- * <p>An answer is true for the moment it was given: another server may put the
- * first replay into an unused store, and any store can go away or come back.
- * Whoever uses the store asks it. A list may take an answer that is a few
+ * <p>An answer is true for the moment it was given: another server may put the first replay into an
+ * unused store, and any store can go away or come back. A list may take an answer that is a few
  * seconds old.</p>
  */
 final class StoreContact {
@@ -27,9 +26,9 @@ final class StoreContact {
     private final String name;
     private final ReplayStorage storage;
     private final LongSupplier nanoTime;
-    /** The last answer, also a failure; empty as long as there was none. */
+    /** The last answer, also a failure, empty as long as there was none. */
     private volatile Optional<Answer> last = Optional.empty();
-    /** The question that is out for the lists; there is one at a time. Guarded by this. */
+    /** The running question for the lists. There is only one at a time. Guarded by this. */
     private Optional<Question> pending = Optional.empty();
 
     StoreContact(String name, ReplayStorage storage, LongSupplier nanoTime) {
@@ -78,7 +77,7 @@ final class StoreContact {
 
     private synchronized CompletableFuture<Answer> answerUnless(Predicate<Answer> goodEnough) {
         if (isOverdue()) {
-            // Silence is an answer too; what the store says in the end still counts.
+            // No answer in time counts as unreachable. A later answer replaces this.
             return CompletableFuture.completedFuture(new Answer(last.flatMap(Answer::identity),
                     Optional.of(new IOException("store " + name + " has not answered for "
                             + ANSWER_VALID.toSeconds() + " s")), nanoTime.getAsLong()));
@@ -121,7 +120,7 @@ final class StoreContact {
         return reachable() && carried(identity);
     }
 
-    /** Whether the store answered the last question; not while it was never asked or keeps silent. */
+    /** Whether the store answered the last question. */
     boolean reachable() {
         return last.filter(answer -> answer.failure().isEmpty()).isPresent() && !isOverdue();
     }
@@ -164,8 +163,8 @@ final class StoreContact {
     /**
      * What a store said.
      *
-     * @param identity the identity it carries; empty when it was never used
-     * @param failure why it did not answer; the identity is then the one it had before
+     * @param identity the identity it carries, empty when it was never used
+     * @param failure why it did not answer, the identity is then the one it had before
      * @param givenAt when, by the clock of the contact
      */
     record Answer(Optional<StoreId> identity, Optional<Throwable> failure, long givenAt) {

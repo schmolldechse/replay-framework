@@ -16,7 +16,7 @@ export const EDITOR: Protocol = { purpose: "edit", noun: "editor", responses: ed
 
 type Answer<T extends EditorResponse["type"]> = Extract<EditorResponse, { type: T; request: number }>;
 type Question = EditorRequest extends infer R ? (R extends EditorRequest ? Omit<R, "request"> : never) : never;
-/** Checks a question against the schema's types; the session numbers it. */
+/** Checks a question against the schema's types. The session numbers it. */
 const question = (asked: Question) => asked;
 
 export class EditorClient {
@@ -26,7 +26,7 @@ export class EditorClient {
 		return new EditorClient(await SessionClient.connect(key, EDITOR, options));
 	}
 
-	/** Settles once, when the connection has ended for whatever reason. */
+	/** Settles once, when the connection has ended. */
 	get ended(): Promise<SessionEnd> {
 		return this.session.ended;
 	}
@@ -44,7 +44,7 @@ export class EditorClient {
 		return (await this.session.ask<Answer<"proposal">>(question({ type: "propose", draft }), "proposal")).proposal;
 	}
 
-	/** What became of a proposal; answered once that is known. */
+	/** The outcome of a proposal. Answered when it is decided. */
 	async outcome(code: string): Promise<Resolution> {
 		return (await this.session.ask<Answer<"resolved">>(question({ type: "await", code }), "resolved")).resolution;
 	}

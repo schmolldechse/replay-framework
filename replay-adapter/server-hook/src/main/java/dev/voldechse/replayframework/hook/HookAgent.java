@@ -11,7 +11,7 @@ import java.util.List;
 
 /**
  * Changes the server's classes while the server loads them. Start
- * the server with {@code -javaagent:replay-server-hook.jar}; the jar puts
+ * the server with {@code -javaagent:replay-server-hook.jar}. The jar puts
  * itself on the bootstrap class path under this name.
  */
 public final class HookAgent {
@@ -26,7 +26,7 @@ public final class HookAgent {
             public synchronized byte[] transform(Module module, ClassLoader loader, String name,
                     Class<?> redefined, ProtectionDomain domain, byte[] bytes) {
                 byte[] changed = null;
-                // One class can hold several points; each builds on the last.
+                // One class can hold several points. Each builds on the last.
                 for (HookPoint point : List.copyOf(pending)) {
                     if (!point.method().owner().equals(name)) {
                         continue;

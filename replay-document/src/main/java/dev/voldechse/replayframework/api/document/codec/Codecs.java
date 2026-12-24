@@ -117,7 +117,7 @@ public final class Codecs {
     })
             .shaped(() -> new Shape.Numeric(false));
 
-    /** A finite number, rounded to the nearest float; written as {@link Float#toString(float)} shows it. */
+    /** A finite number, rounded to the nearest float. Written as {@link Float#toString(float)} shows it. */
     public static final Codec<Float> FLOAT = Codec.<Float>of("number", value -> {
         if (!Float.isFinite(value)) {
             throw new IllegalArgumentException("A document number must be finite: " + value);
@@ -171,7 +171,7 @@ public final class Codecs {
     }
 
     /**
-     * An enum constant by its name. Reading ignores case; writing uses the
+     * An enum constant by its name. Reading ignores case. Writing uses the
      * constant's name.
      *
      * @param type the enum class
@@ -200,7 +200,7 @@ public final class Codecs {
      *
      * @param description what the text holds, for error messages
      * @param write value to text
-     * @param read text to value; a runtime exception becomes {@link DocumentException.Kind#INVALID}
+     * @param read text to value, a runtime exception becomes {@link DocumentException.Kind#INVALID}
      * @param <T> the type
      * @return the codec
      */
@@ -253,7 +253,7 @@ public final class Codecs {
      * An object whose keys stand for values of another type, such as UUIDs.
      *
      * @param writeKey key to text
-     * @param readKey text to key; a runtime exception becomes {@link DocumentException.Kind#INVALID}
+     * @param readKey text to key, a runtime exception becomes {@link DocumentException.Kind#INVALID}
      * @param value the codec of each value
      * @param <K> the key type
      * @param <T> the value type

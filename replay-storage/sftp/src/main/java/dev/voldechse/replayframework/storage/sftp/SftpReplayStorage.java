@@ -654,11 +654,11 @@ public final class SftpReplayStorage implements ReplayStorage {
     }
 
     private enum StorageState {
-        /** Open staging accepts artifact puts; the replay is not published. */
+        /** Open staging accepts artifact puts. The replay is not published. */
         OPEN,
         /** Publish is validating and moving the complete staging directory. */
         PUBLISHING,
-        /** The directory move succeeded; this handle cannot mutate the replay. */
+        /** The directory move succeeded. This handle cannot mutate the replay. */
         PUBLISHED,
         /** Delete invalidated this handle and owns cleanup of replay paths. */
         DELETED

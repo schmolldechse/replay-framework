@@ -115,11 +115,10 @@ public record PacketDescriptor(
         return value;
     }
 
-    /** Protocol directions. */
     public enum Direction {
         /** Packet sent from server to client. */
         CLIENTBOUND,
-        /** Packet sent from client to server; never replayed by this framework. */
+        /** Packet sent from client to server, never replayed by this framework. */
         SERVERBOUND
     }
 }

@@ -15,7 +15,7 @@ public interface CaptureBridge {
      */
     void install(PacketSink sink, FailureHandler failureHandler);
 
-    /** Removes the capture hook; repeated calls are safe. */
+    /** Removes the capture hook. Repeated calls are safe. */
     void uninstall();
 
     /**
@@ -44,10 +44,9 @@ public interface CaptureBridge {
         }
 
         /**
-         * Reports that a packet could not be captured. Every recording that
-         * is running now lacks it and fails; later recordings are not
-         * affected. This is not an adapter failure: see {@link FailureHandler}
-         * for failures that end the bridge.
+         * Reports that a packet could not be captured. All running recordings are incomplete
+         * without it and fail. Later recordings are not affected. This is not an adapter failure:
+         * see {@link FailureHandler} for failures that end the bridge.
          *
          * @param cause why the packet could not be captured
          */

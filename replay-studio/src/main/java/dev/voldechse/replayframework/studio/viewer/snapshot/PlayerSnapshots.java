@@ -14,17 +14,16 @@ import org.bukkit.entity.Player;
 /**
  * Captures and restores a player through an ordered list of facets.
  *
- * <p>Restoring first reads every facet from the snapshot, then puts back the
- * ones that could be read, each even when another fails, so a broken area
- * does not keep the others from coming back. The failures are returned; the
- * caller keeps the snapshot file when there are any.</p>
+ * <p>Restoring first reads every facet from the snapshot, then puts back the ones that could be
+ * read, also when another one fails. The failures are returned. The caller keeps the snapshot file
+ * when there are any.</p>
  */
 public final class PlayerSnapshots {
 
     private final List<SnapshotFacet<?>> facets;
 
     /**
-     * @param facets the facets in restore order; ids must be unique
+     * @param facets the facets in restore order, ids must be unique
      */
     public PlayerSnapshots(List<? extends SnapshotFacet<?>> facets) {
         this.facets = List.copyOf(facets);

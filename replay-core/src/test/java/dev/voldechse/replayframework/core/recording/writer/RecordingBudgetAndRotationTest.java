@@ -129,7 +129,7 @@ final class RecordingBudgetAndRotationTest {
             throws Exception {
         SessionPacketQueue queue = new SessionPacketQueue(1024);
         queue.enqueue(packet(10L, 10, new byte[] {1}));
-        // The capture needs the server thread; a server that is shutting down never answers.
+        // The capture needs the server thread. A server that is shutting down never answers.
         java.util.concurrent.atomic.AtomicInteger captures = new java.util.concurrent.atomic.AtomicInteger();
         CheckpointEncoder encoder = request -> captures.getAndIncrement() == 0
                 ? java.util.concurrent.CompletableFuture.completedFuture(CheckpointCaptures.first())

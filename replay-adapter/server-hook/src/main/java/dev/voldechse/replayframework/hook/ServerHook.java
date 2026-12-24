@@ -10,9 +10,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * What the lines the agent inserted into the server call. The agent's jar is on
- * the bootstrap class path, where the server's classes and the plugin see the
- * same class; it therefore knows JDK types only.
+ * The entry point for the calls that the agent inserts into the server. The agent's jar is on the
+ * bootstrap class path, where the server's classes and the plugin see the same class. It therefore
+ * knows JDK types only.
  */
 public final class ServerHook {
 
@@ -20,7 +20,7 @@ public final class ServerHook {
     @FunctionalInterface
     public interface Listener {
 
-        /** The server is about to do something, or has just done it; see the event. */
+        /** Called before or after an action of the server, as described by the event. */
         void happened(ServerEvent event);
     }
 
@@ -73,7 +73,7 @@ public final class ServerHook {
         }
     }
 
-    /** Removes this listener; another one stays. */
+    /** Removes this listener, but not one that has replaced it. */
     public static void uninstall(Listener listener) {
         LISTENER.compareAndSet(listener, null);
     }
@@ -85,7 +85,7 @@ public final class ServerHook {
             try {
                 listener.happened(event);
             } catch (Throwable ignored) {
-                // The server goes on whatever the listener does.
+                // An exception of the listener does not affect the server.
             }
         }
     }

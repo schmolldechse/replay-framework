@@ -12,14 +12,11 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 
 /**
- * The border between callers that must not wait and the framework, whose work
- * blocks on virtual threads.
+ * Connects callers that must not wait with the framework, whose work blocks on virtual threads.
  *
- * <p>The public API returns stages, because an integration calls it from the
- * server thread; {@link #supply} makes one from blocking work. Behind that
- * border code is written as it runs, one step after the other. It uses
- * {@link #await} where it depends on something that answers later, such as
- * the server thread.</p>
+ * <p>The public API returns stages, because plugins call it from the server thread. {@link #supply}
+ * creates one from blocking work. Inside the framework {@link #await} waits for something that
+ * answers later, such as the server thread.</p>
  */
 public final class Background {
 
@@ -49,7 +46,7 @@ public final class Background {
     }
 
     /**
-     * Waits for a stage; only on a virtual thread. A failure is thrown as it is.
+     * Waits for a stage, only on a virtual thread. A failure is thrown as it is.
      *
      * @throws InterruptedIOException when the waiting thread is interrupted
      */
@@ -64,7 +61,7 @@ public final class Background {
         }
     }
 
-    /** Throws the reason of a failure without completion wrappers; it never returns. */
+    /** Throws the reason of a failure without completion wrappers. It never returns. */
     static RuntimeException rethrow(Throwable failure) throws IOException {
         switch (FailureTranslator.unwrap(failure)) {
             case IOException io -> throw io;

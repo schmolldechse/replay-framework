@@ -12,7 +12,7 @@ public interface Navigation {
 
     Player player();
 
-    /** Opens another screen above this one; {@link #back} returns here with the state it had. */
+    /** Opens another screen above this one. {@link #back} returns here with the state it had. */
     <S> void open(Screen<S> screen);
 
     /** Replaces this screen by another, which {@link #back} leaves for the one below. */
@@ -25,7 +25,7 @@ public interface Navigation {
     void close();
 
     /**
-     * Waits for work before the screen is drawn again; clicks in the meantime are ignored. The
+     * Waits for work before the screen is drawn again. Clicks in the meantime are ignored. The
      * continuation runs on the server thread, and what it does to the navigation counts as part of
      * this click.
      *

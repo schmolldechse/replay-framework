@@ -10,9 +10,8 @@ import java.util.Objects;
  * message starts with the path of the offending value, for example
  * {@code storage.s3.port: expected integer, got string}.
  *
- * <p>Codecs throw it with the path relative to the node they decode;
- * containers add their key or index on the way up with {@link #within(String)}
- * and {@link #within(int)}.</p>
+ * <p>Codecs throw it with the path relative to the node they decode. Containers add their key or
+ * index with {@link #within(String)} and {@link #within(int)}.</p>
  */
 public final class DocumentException extends RuntimeException {
 
@@ -155,7 +154,7 @@ public final class DocumentException extends RuntimeException {
         return path;
     }
 
-    /** {@return the path as text, such as {@code worlds[2].name}; empty for the root} */
+    /** {@return the path as text, such as {@code worlds[2].name}, empty for the root} */
     public String pathString() {
         StringBuilder text = new StringBuilder();
         for (Object segment : path) {

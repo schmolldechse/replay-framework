@@ -7,7 +7,7 @@ import dev.voldechse.replayframework.adapter.paper.nms.numbers.NmsPacketDecoder;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.util.Objects;
 
-/** Encodes packets for one viewer's connection; recorded ones are decoded as for every reader. */
+/** Encodes packets for one viewer's connection.  */
 final class NmsPacketCodec implements PacketCodec<Object> {
     private final PaperConnectionAccessor accessor;
     private final PaperConnectionAccessor.ConnectionHandle connection;

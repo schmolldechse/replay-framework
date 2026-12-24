@@ -104,7 +104,7 @@ final class PlayedTracks implements PlaybackData {
         });
     }
 
-    /** The frames of all parts in capture order; each part is in that order already. */
+    /** The frames of all parts in capture order. Each part is in that order already. */
     private static List<RawPacketFrame> inOrder(List<List<RawPacketFrame>> parts) {
         List<List<RawPacketFrame>> filled = parts.stream().filter(part -> !part.isEmpty()).toList();
         if (filled.size() <= 1) {
@@ -116,7 +116,7 @@ final class PlayedTracks implements PlaybackData {
         return frames;
     }
 
-    /** One played track; like all of them, it belongs to the thread of the playback. */
+    /** One played track. It belongs to the thread of the playback. */
     public interface Track {
         void move(long positionNanos, PlaybackSpeed speed);
 
@@ -136,7 +136,7 @@ final class PlayedTracks implements PlaybackData {
     /**
      * What restores one track.
      *
-     * @param checkpoint its checkpoint; empty when it had nothing at the barrier
+     * @param checkpoint its checkpoint, empty when it had nothing at the barrier
      * @param frames the frames after the barrier
      * @param keep takes what had to be loaded into memory
      */

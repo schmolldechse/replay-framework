@@ -190,7 +190,7 @@ public final class SessionAssembly {
         return session;
     }
 
-    /** Closes what this assembly opened; for a session that failed to open. */
+    /** Closes what this assembly opened, for a session that failed to open. */
     public void closeAfterFailure() {
         if (timeline != null) {
             timeline.close(PlaybackEndReason.CLOSED);
@@ -199,7 +199,7 @@ public final class SessionAssembly {
         }
     }
 
-    /** Opens the tracks the viewer is shown; others are opened only when somebody asks about them. */
+    /** Opens the tracks the viewer is shown. Other tracks are opened when they are needed. */
     private Map<TrackKey, TrackReader> openSceneTracks(ReplayContent content) throws IOException {
         List<TrackSpec> tracks = content.manifest().tracks().stream()
                 .filter(track -> track.type().content() == TrackType.Content.SCENE)
@@ -265,7 +265,7 @@ public final class SessionAssembly {
         };
     }
 
-    /** The viewer stands where the integration says; the first recorded world that fits it is shown. */
+    /** The viewer stands where the integration says. The first recorded world that fits it is shown. */
     private RecordedWorld placeFixed(ObserverPlacement.Fixed fixed, ViewerDimensions dimensions) throws IOException {
         Location target = fixed.target();
         World world = target.getWorld();
@@ -280,8 +280,8 @@ public final class SessionAssembly {
     }
 
     /**
-     * The viewer watches the recorded world of the best anchor, in a world the
-     * placement supplies for it; only anchors of that world are candidates.
+     * The viewer watches the recorded world of the best anchor, in a world the placement supplies
+     * for it. Only anchors of that world are used.
      */
     private RecordedWorld placeAutomatic(
             ObserverPlacement.Automatic automatic,

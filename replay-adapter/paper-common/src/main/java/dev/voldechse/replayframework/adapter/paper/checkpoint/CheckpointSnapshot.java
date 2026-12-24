@@ -11,7 +11,7 @@ import java.util.Objects;
  * version's {@link CheckpointCodec} encodes off the server thread.
  *
  * @param opening the point at which state that cannot be spread was detached
- * @param closing the point at which the last chunk was detached; the
+ * @param closing the point at which the last chunk was detached, the
  *                checkpoint describes the state here once the frames of the
  *                window are folded in
  * @param contributions the state of each track, in the order in which the parts read it

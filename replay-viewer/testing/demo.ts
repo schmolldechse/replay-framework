@@ -2,9 +2,9 @@
 // inspector and the editor page without Minecraft. With `bun run dev` running
 // (it passes /relay to this relay), open a printed link.
 //
-// The editor's changes are confirmed after a few seconds, as the person would
-// in game. DEMO_CONFIRM sets the seconds; with 0 type `confirm`, `discard` or
-// `conflict` (someone else writes first) instead.
+// The editor's changes are confirmed after a few seconds, as the person would in game. DEMO_CONFIRM
+// sets the seconds. With 0, type `confirm`, `discard` or `conflict` (someone else writes first)
+// instead.
 import { EDITOR } from "../src/lib/edit/client";
 import type { EditorRequest } from "../src/lib/generated/editor";
 import { INSPECTOR } from "../src/lib/inspect/client";

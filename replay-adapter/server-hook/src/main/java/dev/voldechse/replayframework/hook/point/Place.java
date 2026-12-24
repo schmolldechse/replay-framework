@@ -9,7 +9,7 @@ import java.lang.classfile.instruction.ReturnInstruction;
 /** Where in a method something is inserted. */
 public sealed interface Place {
 
-    /** Whether this instruction is the place; the start of a method is before all of them. */
+    /** Whether this instruction is the place. The start of a method is before all of them. */
     boolean is(CodeElement instruction);
 
     /** Before the first instruction. */

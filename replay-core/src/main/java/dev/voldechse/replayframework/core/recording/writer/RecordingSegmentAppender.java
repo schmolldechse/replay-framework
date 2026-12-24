@@ -36,7 +36,7 @@ import java.util.function.LongConsumer;
 /**
  * Single-owner writer for the immutable artifacts of one recording session.
  * It drains the session queue, routes each packet to its track, rotates
- * segments, tracks the budget and seals the tracks; the tracks live in a
+ * segments, tracks the budget and seals the tracks. The tracks live in a
  * {@link TrackSet} and the checkpoint barriers are written by a
  * {@link CheckpointBarrierWriter}.
  *
@@ -262,7 +262,7 @@ public final class RecordingSegmentAppender implements AutoCloseable {
         try {
             countCheckpointFrames(barriers.write(request, window));
         } catch (CheckpointBarrierWriter.Abandoned abandoned) {
-            // The recording ends without this barrier; its packets stay in the queue.
+            // The recording ends without this barrier. Its packets stay in the queue.
         } catch (IOException exception) {
             throw new StorageWriteException(exception);
         }
@@ -317,8 +317,8 @@ public final class RecordingSegmentAppender implements AutoCloseable {
                 if (stream) {
                     append(event);
                 } else if (event instanceof SubjectPresence presence) {
-                    // The first barrier is the start of the recording: whatever
-                    // happened to a subject before it is in the barrier's subjects.
+                    // The first barrier is the start of the recording. Earlier changes of a subject
+                    // are part of the subjects of the barrier.
                     tracks.presence(presence.target(), presence.present(), 0L);
                 }
             }
@@ -408,8 +408,8 @@ public final class RecordingSegmentAppender implements AutoCloseable {
             try {
                 completion.accept(sealedArtifacts);
             } catch (Throwable ignored) {
-                // Completion is a notification after the artifact snapshot;
-                // it cannot reopen or invalidate already sealed files.
+                // Completion is a notification after the artifact snapshot.
+                // It cannot reopen or invalidate already sealed files.
             }
         }
     }
@@ -482,11 +482,11 @@ public final class RecordingSegmentAppender implements AutoCloseable {
     }
 
     private enum State {
-        /** Constructor state; no writer thread owns the session yet. */
+        /** Used by the constructor. No writer thread owns the session yet. */
         NEW,
         /** The virtual writer owns all artifact mutations and drains the queue. */
         RUNNING,
-        /** Local files are sealed; this is not yet an AVAILABLE publication. */
+        /** Local files are sealed. This is not yet an AVAILABLE publication. */
         SEALED,
         /** A technical failure prevents a clean finalization handoff. */
         FAILED
@@ -495,14 +495,14 @@ public final class RecordingSegmentAppender implements AutoCloseable {
     /**
      * The sealed artifacts of a recording.
      *
-     * @param workspace the recording workspace; every track's files are below it
+     * @param workspace the recording workspace, every track's files are below it
      * @param tracks the tracks in order of their IDs
      * @param durationNanos replay duration, from the first barrier to the end of the recording
      * @param barriers the shared checkpoint barrier timeline
      * @param payloadBytes recorded payload bytes
      * @param packetCount recorded packets
      * @param segmentCount segments over all tracks
-     * @param checkpointCount checkpoint barriers; every track has one checkpoint per barrier
+     * @param checkpointCount checkpoint barriers, every track has one checkpoint per barrier
      * @param completionReason why the recording ended, when a budget ended it
      * @param diagnosticsFile {@code diagnostics.json} in the workspace, when it was written
      */

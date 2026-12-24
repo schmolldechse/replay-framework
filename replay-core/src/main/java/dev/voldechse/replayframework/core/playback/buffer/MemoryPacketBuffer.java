@@ -14,7 +14,7 @@ import java.util.TreeMap;
  * playback. A segment is held as a whole or not at all: adding or dropping
  * one touches one entry, and a query reads only the frames of its range.
  *
- * <p>It belongs to the thread of its playback; only the budget is shared.</p>
+ * <p>It belongs to the thread of its playback. Only the budget is shared.</p>
  */
 public final class MemoryPacketBuffer {
 
@@ -33,7 +33,7 @@ public final class MemoryPacketBuffer {
 
     /**
      * Adds a segment and drops the segments farthest from the position until
-     * the budget holds. Pinned segments are never dropped; the new one is
+     * the budget holds. Pinned segments are never dropped. The new one is
      * dropped like any other when it is not pinned and lies farthest, so a
      * prefetch never pushes out what is played.
      *

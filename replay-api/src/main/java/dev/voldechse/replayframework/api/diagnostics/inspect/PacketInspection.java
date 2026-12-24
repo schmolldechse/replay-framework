@@ -4,7 +4,7 @@ import java.util.concurrent.CompletionStage;
 
 /**
  * One replay opened for inspection. Segments are fetched from storage when a
- * query needs them; queries of one inspection run one after another.
+ * query needs them. Queries of one inspection run one after another.
  */
 public interface PacketInspection extends AutoCloseable {
 
@@ -19,8 +19,8 @@ public interface PacketInspection extends AutoCloseable {
      * Lists packets of one track.
      *
      * @param query which packets
-     * @return one page; it can be empty and still name a next position,
-     *         because a page reads only a few segments
+     * @return one page. It can be empty and still name a next position, because a page reads only a
+     *         few segments
      */
     CompletionStage<PacketPage> packets(PacketQuery query);
 

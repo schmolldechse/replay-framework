@@ -23,10 +23,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * One session that browsers join: the handshake with each, their requests
- * and the end of the session. A browser counts only once it has sent a
- * message that opens with the key; before that it neither is announced nor
- * keeps the session alive.
+ * One session that browsers join: the handshake with each, their requests and the end of the
+ * session. A browser counts only once it has sent a message that opens with the key. Before that it
+ * is not announced and does not keep the session alive.
  */
 final class RelaySession implements RemoteSession, RelayConnector.Events {
 
@@ -79,7 +78,7 @@ final class RelaySession implements RemoteSession, RelayConnector.Events {
         random.nextBytes(key);
     }
 
-    /** Where browsers find the session at the relay; only who has the link can tell. */
+    /** Where browsers find the session at the relay. It can only be derived from the link. */
     String address() {
         return SecureChannel.address(key);
     }
@@ -160,7 +159,7 @@ final class RelaySession implements RemoteSession, RelayConnector.Events {
         end(RemoteSessionEnd.Reason.RELAY_LOST);
     }
 
-    /** Ends the session once; later calls change nothing. */
+    /** Ends the session once. Later calls change nothing. */
     synchronized void end(RemoteSessionEnd.Reason reason) {
         if (over) {
             return;
@@ -234,7 +233,7 @@ final class RelaySession implements RemoteSession, RelayConnector.Events {
                 .orElse(false);
     }
 
-    /** Only what the protocol says about a request reaches the browser; the rest goes to the log. */
+    /** Only what the protocol says about a request reaches the browser. The rest goes to the log. */
     private String describe(Throwable failure) {
         Throwable cause = failure instanceof CompletionException && failure.getCause() != null
                 ? failure.getCause()

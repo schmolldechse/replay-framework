@@ -74,7 +74,7 @@ final class ViewerSessionRegistry {
             return snapshot;
         }
 
-        /** Marks the player as restored; true only for the first caller. */
+        /** Marks the player as restored. True only for the first caller. */
         boolean markPlayerRestored() {
             return playerRestored.compareAndSet(false, true);
         }

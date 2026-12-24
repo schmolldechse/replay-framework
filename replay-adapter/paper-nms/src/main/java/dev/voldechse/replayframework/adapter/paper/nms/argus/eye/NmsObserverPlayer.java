@@ -8,9 +8,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * The server player of a virtual observer. The type is what tells the server
- * hook that this player is no person at a client, so the server sends it the
- * world as it is: no anti-xray, no vertical tracking range.
+ * The server player of a virtual observer. The server hook recognizes observers by this type. The
+ * server then sends them the world without anti-xray and without a vertical tracking range.
  */
 final class NmsObserverPlayer extends ServerPlayer implements Observer {
 

@@ -72,7 +72,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** Six segments of two frames each, one per second; only the last frame has packet type 9. */
+/** Six segments of two frames each, one per second, only the last frame has packet type 9. */
 class PacketInspectionTest {
 
     private static final ReplayId REPLAY = new ReplayId(new UUID(0, 4));

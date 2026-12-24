@@ -1,7 +1,7 @@
 // The production server: the built app and, with a RELAY_TOKEN, the relay in
 // the same process. The official Bun adapter calls Bun.serve itself and takes
 // no WebSocket handler, so its one call is given the relay on the way.
-//   RELAY_TOKEN         shared secret of the Minecraft servers (at least 16 characters);
+//   RELAY_TOKEN         shared secret of the Minecraft servers (at least 16 characters),
 //                       without it there is no relay, and everything else works
 //   RELAY_MAX_SESSIONS  most sessions at once (100)
 import { type App, withRelay } from "./relay/serve";

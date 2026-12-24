@@ -26,9 +26,9 @@ public interface PlaybackObserver {
     }
 
     /**
-     * What interrupted playing; reported right before the status change to
-     * {@link PlaybackStatus#BUFFERING} that it causes. A change without a cause
-     * follows a seek or the start and is no stall.
+     * What interrupted playing. Reported right before the status change to {@link
+     * PlaybackStatus#BUFFERING} that it causes. A change without a cause follows a seek or the
+     * start and does not count as a stall.
      *
      * @param cause what the playback waits for
      */
@@ -79,7 +79,7 @@ public interface PlaybackObserver {
     }
 
     /**
-     * A buffer of the session opened; its memory counts towards the session.
+     * A buffer of the session opened. Its memory counts towards the session.
      *
      * @param source reports what the buffer holds
      */
@@ -120,7 +120,7 @@ public interface PlaybackObserver {
         /**
          * What the buffer holds now.
          *
-         * @return its residency; zero once it is closed
+         * @return its residency, zero once it is closed
          */
         Residency residency();
     }

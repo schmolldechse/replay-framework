@@ -164,7 +164,7 @@ final class PlayerInfoUpdatePacketDefinition extends RebuildingPacketDefinition<
         }
     }
 
-    /** The profile UUID is carried by the entry; only the name and properties live here. */
+    /** The profile UUID is carried by the entry, only the name and properties live here. */
     record PlayerProfile(String name, ImmutableMultimap<String, Property> properties) {
 
         PlayerProfile {
@@ -242,7 +242,7 @@ final class PlayerInfoUpdatePacketDefinition extends RebuildingPacketDefinition<
         return SceneTrack.GLOBAL;
     }
 
-    /** Argus reads the player list; what a player is sent is that player's view. */
+    /** Argus reads the player list. What a player is sent is that player's view. */
     @Override
     public RecipientCopies recipientCopies() {
         return RecipientCopies.deliveredByScene();

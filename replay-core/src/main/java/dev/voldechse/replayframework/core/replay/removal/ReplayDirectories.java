@@ -20,7 +20,7 @@ import java.util.Optional;
 public final class ReplayDirectories {
     private final Path root;
 
-    /** @param root the directory that holds them; it need not exist */
+    /** @param root the directory that holds them, it need not exist */
     public ReplayDirectories(Path root) {
         this.root = Objects.requireNonNull(root, "root").toAbsolutePath().normalize();
     }
@@ -35,7 +35,7 @@ public final class ReplayDirectories {
         return root.resolve(Objects.requireNonNull(replay, "replay").toString());
     }
 
-    /** The replay an entry of the root is the directory of; empty for anything else. */
+    /** The replay that a directory belongs to, or empty for other entries. */
     public Optional<ReplayId> replay(Path entry) {
         if (!Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
             return Optional.empty();
@@ -63,7 +63,7 @@ public final class ReplayDirectories {
         return List.copyOf(replays);
     }
 
-    /** Deletes the directory of a replay with everything in it; nothing when there is none. */
+    /** Deletes the directory of a replay with its contents if there is one. */
     public void delete(ReplayId replay) {
         Path directory = of(replay);
         if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {

@@ -21,7 +21,7 @@ import java.util.function.LongSupplier;
 /**
  * The measurements of one playback session, and its stall monitor.
  *
- * <p>The playback path reports to it as a {@link PlaybackObserver};
+ * <p>The playback path reports to it as a {@link PlaybackObserver}.
  * {@link #metrics()} turns the counters into the API record. When a report
  * crosses a threshold of the {@link PlaybackDiagnosticsSettings}, the
  * recorder raises it once through its {@link Alerts}. Every report is also
@@ -54,7 +54,7 @@ public final class PlaybackMetricsRecorder implements PlaybackObserver {
     private final List<ResidencySource> buffers = new CopyOnWriteArrayList<>();
     /** Nothing is queued for the viewer before its bridge opened. */
     private volatile IntSupplier outboundDepth = () -> 0;
-    /** What interrupted playing, reported for the status change that follows; {@code null} when nothing did. */
+    /** The cause of the interruption that the next status change belongs to, or {@code null}. */
     private volatile BufferingCause pendingCause;
 
     private final Object bufferingLock = new Object();
@@ -63,7 +63,7 @@ public final class PlaybackMetricsRecorder implements PlaybackObserver {
     private long bufferingNanos;
     private long longestEpisodeNanos;
     private long episodeStart = -1L;
-    /** What the running episode interrupted playing for; {@code null} when it follows a seek or the start. */
+    /** The cause of the current interruption, or {@code null} after a seek or at the start. */
     private BufferingCause stallCause;
 
     private final LongAdder loads = new LongAdder();

@@ -50,7 +50,7 @@ final class MissingEntryFilter {
         this.server = server;
     }
 
-    /** The packet with entries of this server only; empty when nothing of it is left. */
+    /** The packet with entries of this server only, empty when nothing of it is left. */
     Optional<Packet<?>> apply(Packet<?> packet) {
         return Optional.ofNullable(switch (packet) {
             case ClientboundSetEquipmentPacket equipment -> new ClientboundSetEquipmentPacket(
@@ -124,7 +124,7 @@ final class MissingEntryFilter {
         components.set(component.type(), (T) value);
     }
 
-    /** What a component keeps when some of its parts are missing; other components are kept or dropped whole. */
+    /** What a component keeps when some of its parts are missing. Other components are kept or dropped whole. */
     private Object value(Object value) {
         return switch (value) {
             case ItemEnchantments enchantments -> {

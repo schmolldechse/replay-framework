@@ -22,10 +22,9 @@ import net.kyori.adventure.key.Key;
 /**
  * The markers of a replay, stored as the metadata value {@link #KEY}.
  *
- * <p>A marker is written as one object: {@code at}, {@code type} and, when
- * set, {@code style} next to the fields of the data. {@code at}, {@code type}
- * and {@code style} are therefore not available to the data. A marker of a kind
- * nobody has registered stays as it is and appears in the editor as plain
+ * <p>A marker is written as one object: {@code at}, {@code type} and, when set, {@code style} next
+ * to the fields of the data. {@code at}, {@code type} and {@code style} are therefore not available
+ * to the data. A marker of an unregistered kind is kept and appears in the editor as plain
  * fields.</p>
  */
 public final class ReplayMarkers {

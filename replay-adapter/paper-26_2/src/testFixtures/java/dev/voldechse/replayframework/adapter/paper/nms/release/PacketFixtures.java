@@ -26,7 +26,7 @@ public final class PacketFixtures {
     private PacketFixtures() {
     }
 
-    /** A relative movement; the deltas are in 1/4096 block. */
+    /** A relative movement. The deltas are in 1/4096 block. */
     public static ClientboundMoveEntityPacket.Pos move(int entityId, int dx, int dy, int dz) {
         return new ClientboundMoveEntityPacket.Pos(
                 entityId, (short) dx, (short) dy, (short) dz, true);

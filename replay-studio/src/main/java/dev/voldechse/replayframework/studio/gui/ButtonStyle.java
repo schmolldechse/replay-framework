@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.studio.gui;
 
-/** The look of a button below the panel; the pack holds an image of each, named {@code btn_<style>_<width>}. */
+/** The look of a button below the panel. The pack holds an image of each, named {@code btn_<style>_<width>}. */
 public enum ButtonStyle {
     PLAIN, PRIMARY, DANGER;
 

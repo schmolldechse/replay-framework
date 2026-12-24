@@ -21,7 +21,7 @@ import java.util.UUID;
 /**
  * Immutable replay commit metadata and its published artifact inventory.
  *
- * <p>See {@code docs/format-versioning.md} for how the fields evolve.</p>
+ * <p></p>
  *
  * @param format container format version of the manifest
  * @param requiredFeatures features a reader must know to play the replay
@@ -32,8 +32,8 @@ import java.util.UUID;
  * @param numbers what the numbers in the packets mean
  * @param payloadVersion how the adapter encoded checkpoints and packets
  * @param durationNanos replay duration in nanoseconds
- * @param barriers the checkpoint barriers every track shares; the first one is at the start
- * @param tracks the tracks of the replay, ordered by ID; exactly one is the {@link GlobalTrack}
+ * @param barriers the checkpoint barriers every track shares, the first one is at the start
+ * @param tracks the tracks of the replay, ordered by ID, exactly one is the {@link GlobalTrack}
  * @param files published replay artifacts: the files of the tracks and of features
  */
 public record ReplayManifest(
@@ -224,7 +224,7 @@ public record ReplayManifest(
      * @param path canonical relative artifact path
      * @param sizeBytes exact stored byte size
      * @param sha256 lowercase SHA-256 digest of the stored bytes
-     * @param feature the feature the file belongs to; empty for the files of a track
+     * @param feature the feature the file belongs to, empty for the files of a track
      */
     public record ArtifactFile(
             ArtifactType type,
@@ -252,12 +252,10 @@ public record ReplayManifest(
             validateTypePath(type, path);
         }
 
-        /** Creates the file of a track. */
         public ArtifactFile(ArtifactType type, String path, long sizeBytes, String sha256) {
             this(type, path, sizeBytes, sha256, Optional.empty());
         }
 
-        /** Creates the file of a feature. */
         public static ArtifactFile ofFeature(String feature, String path, long sizeBytes, String sha256) {
             return new ArtifactFile(ArtifactType.FEATURE, path, sizeBytes, sha256, Optional.of(feature));
         }

@@ -128,7 +128,6 @@ public final class Wire {
         throw corrupt("overlong encoding of " + field);
     }
 
-    /** Reads exactly {@code length} bytes. */
     public static byte[] readBytes(InputStream input, int length, String field)
             throws IOException, CorruptReplayArtifactException {
         if (length < 0) {

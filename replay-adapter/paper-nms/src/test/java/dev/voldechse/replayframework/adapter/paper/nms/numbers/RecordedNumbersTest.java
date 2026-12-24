@@ -74,7 +74,7 @@ class RecordedNumbersTest {
 
     private static final RegistryAccess SERVER = ServerWithDataPack.registries();
     private static final PayloadNumbers BEFORE = ServerWithDataPack.before();
-    /** The server had a data pack that is gone now; its entries were the first and the last. */
+    /** The server had a data pack that is gone now. Its entries were the first and the last. */
     private static final PayloadNumbers WITH_GONE = withGone();
     private static final int WOLF = 23;
 

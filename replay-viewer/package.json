@@ -4,8 +4,8 @@
 	"description": "Web viewer for Replay Framework diagnostics reports",
 	"type": "module",
 	"scripts": {
-		"dev": "vite dev",
-		"build": "vite build",
+		"dev": "bun --bun vite dev",
+		"build": "bun --bun vite build",
 		"start": "bun server.ts",
 		"check": "bun scripts/generate.ts --check && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
 		"test": "bun test",

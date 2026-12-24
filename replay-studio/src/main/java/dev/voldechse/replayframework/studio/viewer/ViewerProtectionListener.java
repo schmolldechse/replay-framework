@@ -215,7 +215,7 @@ public final class ViewerProtectionListener implements Listener {
      * Paper saves the player right after it. A kick ends in a quit as well.
      *
      * <p>The framework closes an active playback at {@code LOWEST} and Studio
-     * restores that viewer from {@code PlaybackCompleted} already; this
+     * restores that viewer from {@code PlaybackCompleted} already. This
      * handler catches viewers whose playback was still opening.</p>
      *
      * @param event disconnect event

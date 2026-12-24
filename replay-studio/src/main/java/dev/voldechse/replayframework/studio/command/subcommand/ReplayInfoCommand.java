@@ -18,7 +18,7 @@ import io.papermc.paper.command.brigadier.Commands;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
 
-/** Tells what a replay is; its metadata values only to who may read them. */
+/** Shows the details of a replay. Metadata values are only shown with the permission to read them. */
 public final class ReplayInfoCommand {
     private final JavaPlugin plugin;
     private final Supplier<ReplayCommand.Context> contextSupplier;

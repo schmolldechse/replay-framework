@@ -13,8 +13,7 @@ import java.util.Optional;
 import net.kyori.adventure.key.Key;
 
 /**
- * The one place that turns stored metadata documents into public snapshots and
- * back.
+ * Converts stored metadata documents to public snapshots and back.
  *
  * <p>Registered keys are decoded through their codec. Everything else stays an
  * {@link UnknownMetadataValue}: keys this server does not know, for example

@@ -9,10 +9,9 @@ import java.util.concurrent.CompletionStage;
 /**
  * Builds diagnostics reports and publishes them for the web viewer.
  *
- * <p>A published report is encrypted with a key of its own; the store it is
- * written to never sees the plaintext. Where it is written is the
- * runtime's {@code diagnostics} configuration. Reports are not anonymous:
- * they hold player and world names.</p>
+ * <p>A published report is encrypted with a separate key. The store it is written to never sees the
+ * plaintext. Where it is written is the runtime's {@code diagnostics} configuration. Reports are
+ * not anonymous: they hold player and world names.</p>
  *
  * <p>Checking who may publish, telling them the result and recording who
  * did is the caller's task.</p>
@@ -20,7 +19,7 @@ import java.util.concurrent.CompletionStage;
 public interface ReplayDiagnosticsService {
 
     /**
-     * Analyzes a stored replay. One replay report is built at a time; a
+     * Analyzes a stored replay. One replay report is built at a time. A
      * call while another is running fails.
      *
      * @param replayId a published replay
@@ -62,14 +61,14 @@ public interface ReplayDiagnosticsService {
     /**
      * Looking at single packets of stored replays.
      *
-     * @return the inspection service; switched off unless configured
+     * @return the inspection service, switched off unless configured
      */
     PacketInspectionService inspection();
 
     /**
      * Inspecting stored replays from a browser, through a relay.
      *
-     * @return the remote inspection service; unavailable unless configured
+     * @return the remote inspection service, unavailable unless configured
      */
     RemoteInspectionService remoteInspection();
 }

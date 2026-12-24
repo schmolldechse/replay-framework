@@ -29,7 +29,7 @@ final class SubjectTrackWriter extends TrackWriter {
     }
 
     /**
-     * The subject became part of the recording or left it; repeating what is
+     * The subject became part of the recording or left it. Repeating what is
      * already known changes nothing.
      */
     void presence(boolean present, long elapsedNanos) {

@@ -14,7 +14,7 @@ import java.util.Objects;
 
 /**
  * A codec of a type with several variants, such as a sealed interface. Each
- * variant is an object; a discriminator key names the variant.
+ * variant is an object. A discriminator key names the variant.
  *
  * <pre>{@code
  * sealed interface Target permits Disk, S3 {}
@@ -143,7 +143,7 @@ public final class UnionCodec<T> implements Codec<T> {
         /**
          * {@return this builder}
          *
-         * @param key the key that names the variant; {@value #DEFAULT_DISCRIMINATOR} by default
+         * @param key the key that names the variant, {@value #DEFAULT_DISCRIMINATOR} by default
          */
         public Builder<T> discriminator(String key) {
             Objects.requireNonNull(key, "key");
@@ -160,7 +160,7 @@ public final class UnionCodec<T> implements Codec<T> {
          *
          * @param name the discriminator value
          * @param variantType the variant's class
-         * @param codec the variant's codec; must encode objects
+         * @param codec the variant's codec, must encode objects
          * @param <V> the variant type
          * @return this builder
          */

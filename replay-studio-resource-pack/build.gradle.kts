@@ -118,7 +118,7 @@ dependencies {
 }
 
 // The graphics are drawn by art/ (`bun run render`) into generated/, which is committed. This task
-// cuts them into the pack's fonts and writes the manifest the plugin reads; it needs no Bun.
+// cuts them into the pack's fonts and writes the manifest the plugin reads. It needs no Bun.
 val guiOutput = layout.buildDirectory.dir("generated/gui")
 val generateGuiAssets = tasks.register<JavaExec>("generateGuiAssets") {
     val manifest = layout.projectDirectory.file("generated/pack.json")
@@ -143,7 +143,6 @@ val resourcePackZip = tasks.register<Zip>("resourcePackZip") {
         rename { "replay-framework.txt" }
     }
     from(rootProject.file("NOTICE")) { into("licenses") }
-    from(rootProject.file("THIRD-PARTY.md")) { into("licenses") }
     dependsOn(generateGuiAssets)
     destinationDirectory.set(layout.buildDirectory.dir("libs"))
     archiveBaseName.set("replay-studio-resource-pack")

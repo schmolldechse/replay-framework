@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 import org.bukkit.entity.Player;
 
-/** The packets of a replay a test knows the content of; it must neither inspect nor show them unless it says how. */
+/** The packets of a replay with known content for tests. */
 public class StubReplayPackets implements ReplayPackets {
 
     /** The numbers of packets that nobody decodes. */

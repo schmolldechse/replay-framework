@@ -7,17 +7,17 @@ import java.util.Optional;
 import java.util.function.Function;
 
 /**
- * What a copy of a player-only packet at a player connection is. Such a copy
- * never tells whether the server meant it for everyone or for that player, so
- * the kind names where the scene gets the event from instead:
+ * What a copy of a player-only packet at a player connection is. A copy does not show whether the
+ * server meant it for everyone or for one player. The kind therefore names the source that the
+ * scene uses instead:
  *
  * <ul>
  *     <li>{@link #sentByServer()}: the server hook reports the send, or the
- *     change it is about; the copies are dropped.</li>
+ *     change it is about. The copies are dropped.</li>
  *     <li>{@link #deliveredByScene()}: Argus reads the value or an eye
- *     receives it; the copies are dropped.</li>
+ *     receives it. The copies are dropped.</li>
  *     <li>{@link #privateView()}: the server only ever sends it to selected
- *     players; it is not recorded.</li>
+ *     players. It is not recorded.</li>
  *     <li>{@link #deliveredToAllPlayers()}: chat, which is public only when
  *     every online player received it, and then is one event.</li>
  * </ul>
@@ -50,7 +50,7 @@ public abstract sealed class RecipientCopies {
         return ALL_PLAYERS_IDENTICAL_PAYLOAD;
     }
 
-    /** Chat whose bytes differ per recipient; the identity names the message. */
+    /** Chat whose bytes differ per recipient. The identity is the same for all copies of a message. */
     public static <P> RecipientCopies deliveredToAllPlayers(
             Class<P> packetType, Function<? super P, ?> identity) {
         return new AllPlayers<>(
@@ -72,8 +72,8 @@ public abstract sealed class RecipientCopies {
     }
 
     /**
-     * What names the event among the copies of all players; empty when copies
-     * at connections are never recorded.
+     * What identifies the event in the copies of all players. Empty if copies from connections are
+     * never recorded.
      */
     public Optional<Object> identity(Object decodedPacket, PacketPayload payload) {
         return Optional.empty();

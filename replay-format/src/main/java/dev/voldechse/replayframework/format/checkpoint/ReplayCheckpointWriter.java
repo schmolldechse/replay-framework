@@ -17,8 +17,8 @@ import java.util.Objects;
  * (length-prefixed UTF-8), ordinal of the barrier (VarInt), how many barriers
  * the base lies before it (VarInt, 0 without a base), number of parts
  * (VarInt), then per part the change of its key since the previous one (zigzag
- * VarLong) and the number of its frames (VarInt, 0 for a part of the base);
- * then the number of window frames (VarInt), the uncompressed body length
+ * VarLong) and the number of its frames (VarInt, 0 for a part of the base).
+ * Then the number of window frames (VarInt), the uncompressed body length
  * (VarLong) and the compressed frame body: the parts, then the window. The
  * compression is fixed by the format version.</p>
  */

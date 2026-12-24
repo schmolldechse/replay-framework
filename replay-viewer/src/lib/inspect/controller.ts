@@ -5,7 +5,7 @@ import { type BrowseLimits, type BrowseState, PacketBrowser, type PacketSource }
 import { describeEnd, type SessionEnd, SessionError } from "../session/client";
 import { INSPECTOR } from "./client";
 
-/** What the page needs of a connection; InspectorClient is one. */
+/** What the page needs of a connection. InspectorClient is one. */
 export interface Inspector extends PacketSource {
 	readonly ended: Promise<SessionEnd>;
 	overview(): Promise<InspectionOverview>;
@@ -35,7 +35,7 @@ export class InspectionController {
 		this.browser = new PacketBrowser(browsed, limits);
 	}
 
-	/** The session may still be there after a lost connection; it waits a minute for its browsers. */
+	/** The session may still be there after a lost connection. It waits a minute for its browsers. */
 	get canReconnect(): boolean {
 		return this.state.phase === "ended" && this.state.end === "CONNECTION_LOST";
 	}

@@ -15,7 +15,7 @@ import java.util.UUID;
  * <p>An adapter places virtual observers for a scope and
  * publishes what they see through its {@link CaptureBridge} with the identity
  * of the watch in {@link CaptureEvent#observation()}. The core only
- * opens and closes a watch per recording; it never sees an observer.</p>
+ * opens and closes a watch per recording. It never sees an observer.</p>
  *
  * <p>The watch is the only boundary of a recording: everything its observers
  * see belongs to it, and the adapter publishes every other packet once for
@@ -36,7 +36,7 @@ public interface SceneObservation {
      * @param observationId identity every packet of the watch carries in
      *                      {@link CaptureEvent#observation()}
      * @param scope what the recording covers
-     * @param participants players the recording follows; empty follows all
+     * @param participants players the recording follows, empty follows all
      *                     players in the scope
      * @param options grace period and budgets of the observers
      * @param scoreboard the scoreboard of the scene
@@ -63,15 +63,15 @@ public interface SceneObservation {
     }
 
     /**
-     * One recording's claim on its observers; closing is idempotent. A closed
+     * One recording's claim on its observers. Closing is idempotent. A closed
      * watch still answers: a checkpoint can be under way when the recording ends.
      */
     interface Watch extends AutoCloseable {
 
         /**
-         * Returns what the observers see right now; nothing while there is no
-         * observer. Checkpoints of the recording cover it, so a seek restores
-         * a scene the following stream fits. May be called from any thread.
+         * Returns what the observers currently see. It is empty while there is no observer.
+         * Checkpoints cover the same area, so that they fit the stream that follows. May be called
+         * from any thread.
          */
         Coverage coverage();
 

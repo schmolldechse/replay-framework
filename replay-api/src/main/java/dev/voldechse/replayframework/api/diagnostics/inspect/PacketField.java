@@ -5,8 +5,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * A node of a decoded packet. The tree knows nothing about Minecraft: names,
- * types and values are text, so anything can show it.
+ * A node of a decoded packet. Names, types and values are text, so the tree does not depend on
+ * Minecraft.
  *
  * @param name field name, or the index or key within a list or map
  * @param type short type name

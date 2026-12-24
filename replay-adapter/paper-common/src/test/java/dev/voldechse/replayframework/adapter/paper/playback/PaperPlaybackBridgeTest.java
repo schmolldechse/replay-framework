@@ -224,7 +224,7 @@ class PaperPlaybackBridgeTest {
         return channel;
     }
 
-    /** An implementation that answers only the named methods; every other one returns null. */
+    /** An implementation that answers only the named methods. Every other one returns null. */
     private static <T> T stub(Class<T> type, Map<String, Function<Object[], Object>> answers) {
         return type.cast(Proxy.newProxyInstance(
                 type.getClassLoader(), new Class<?>[] {type}, (proxy, method, arguments) -> {

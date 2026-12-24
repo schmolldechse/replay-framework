@@ -50,7 +50,6 @@ public final class ReplayReportCommands {
         this.audit = Objects.requireNonNull(audit, "audit");
     }
 
-    /** {@code /replay report <replay>}. */
     public LiteralArgumentBuilder<CommandSourceStack> build() {
         return Commands.literal("report")
                 .requires(ReplayCommand.permission(StudioPermission.REPORT))

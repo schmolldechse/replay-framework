@@ -1,6 +1,6 @@
 // Renders every graphic of the pack and writes ../generated/: the PNG files and pack.json, which
 // the Gradle task generateGuiAssets turns into the pack's fonts. Run `bun run render` after a
-// change and commit ../generated/; the Gradle build itself needs no Bun. resvg draws the same
+// change and commit ../generated/. The Gradle build itself needs no Bun. resvg draws the same
 // pixels on Windows, Linux and macOS, without a browser or system fonts.
 import { Resvg } from "@resvg/resvg-js";
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";

@@ -8,9 +8,9 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * The boss bars the server has shown to a player. The server keeps no list of
- * them, so the server hook names each one; a bar nothing else holds is
- * forgotten. Safe from any thread.
+ * The boss bars the server has shown to a player. The server keeps no list of them, so the server
+ * hook names each one. Bars that are no longer used by the server are removed automatically. Safe
+ * from any thread.
  */
 public final class BossBarRegistry {
 

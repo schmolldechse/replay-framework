@@ -26,13 +26,12 @@ import java.util.function.Predicate;
  * changed it: a player's every tick, an entity's inventory when the server
  * says it changed. When its signature changes, only the changes since the
  * last published reading are published. A subject that leaves the coverage, or disconnects,
- * is published as gone; it is published completely again when it returns.</p>
+ * is published as gone. It is published completely again when it returns.</p>
  *
- * <p>This is the one place that decides whether a subject belongs to the
- * recording: the checkpoints and the state packets of a player's own
- * connection follow {@link #present()}.</p>
+ * <p>This class decides whether a subject belongs to the recording: the checkpoints and the state
+ * packets of a player's own connection follow {@link #present()}.</p>
  *
- * <p>Runs on the server thread; {@link #present()} may be read from any
+ * <p>Runs on the server thread. {@link #present()} may be read from any
  * thread.</p>
  */
 public final class SubjectStates {

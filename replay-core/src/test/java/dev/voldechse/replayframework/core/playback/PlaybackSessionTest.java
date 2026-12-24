@@ -173,7 +173,7 @@ class PlaybackSessionTest {
         }
     }
 
-    /** A playback only says which moment it shows; the moment is the one anybody can ask for without a viewer. */
+    /** A playback returns the same moment as a replay that is read without a viewer. */
     @Test
     void theMomentOfASceneIsTheReplayAtThePositionItShows() throws Exception {
         try (DiskSegmentCache cache = open(TrackTypes.BUILT_IN)) {

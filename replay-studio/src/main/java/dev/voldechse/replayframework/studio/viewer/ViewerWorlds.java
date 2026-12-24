@@ -156,7 +156,7 @@ final class ViewerWorlds {
 
     /**
      * Generates no blocks. The server checks a viewer's movement against the
-     * blocks of its viewer world, which the viewer never sees; any terrain
+     * blocks of its viewer world, which the viewer never sees. Any terrain
      * there would stop the viewer at invisible walls.
      */
     private static final class EmptyGenerator extends ChunkGenerator {

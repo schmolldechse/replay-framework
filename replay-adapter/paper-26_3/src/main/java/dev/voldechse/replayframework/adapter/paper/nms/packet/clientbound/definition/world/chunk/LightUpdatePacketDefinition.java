@@ -18,7 +18,7 @@ import net.minecraft.network.protocol.game.ClientboundLightUpdatePacketData;
  * Complete read/rewrite/rebuild contract for {@code minecraft:light_update}.
  *
  * <p>Each data mask bit is paired with a 2048-byte nibble array in section
- * order; the matching empty mask explicitly clears a section, and a bit in
+ * order. The matching empty mask explicitly clears a section, and a bit in
  * neither mask leaves it unchanged. These deltas alter persistent chunk light
  * state, so all four masks and both ordered array lists are checkpoint state.</p>
  */
@@ -60,7 +60,7 @@ final class LightUpdatePacketDefinition extends RebuildingPacketDefinition<
 
     @Override
     protected ClientboundLightUpdatePacket rebuild(Value value) {
-        // Paper 26.3 makes the light data a constructible record; the value's
+        // Paper 26.3 makes the light data a constructible record. The value's
         // accessors hand out copies, so the packet owns its masks and arrays.
         return new ClientboundLightUpdatePacket(
                 value.chunkX(),

@@ -10,7 +10,7 @@ import net.kyori.adventure.key.Key;
  *
  * @param id the player's profile ID
  * @param name the player's name as the recording knows it
- * @param location where the player is in the replay; empty while the player
+ * @param location where the player is in the replay, empty while the player
  *                 is not part of the scene, for example after logging out
  */
 public record RecordedPlayer(UUID id, String name, Optional<Location> location) {

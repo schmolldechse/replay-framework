@@ -656,11 +656,11 @@ final class ReplayFinalizerTest {
                 try {
                     Files.deleteIfExists(file);
                 } catch (IOException ignored) {
-                    // The test asserts the final state; a failed delete is visible there.
+                    // The test asserts the final state. A failed delete is visible there.
                 }
             });
         } catch (IOException ignored) {
-            // The test asserts the final state; a failed delete is visible there.
+            // The test asserts the final state. A failed delete is visible there.
         }
     }
 
@@ -685,7 +685,7 @@ final class ReplayFinalizerTest {
             if (markerWriteFailures.getAndUpdate(count -> Math.max(0, count - 1)) > 0) {
                 throw new IOException("metadata is down");
             }
-            // Every write carries all markers so far; the store merges them.
+            // Every write carries all markers so far. The store merges them.
             writtenMarkers.clear();
             writtenMarkers.addAll(markers);
         };

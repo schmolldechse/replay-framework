@@ -12,7 +12,7 @@ import net.kyori.adventure.key.Key;
  *
  * @param at the time since the start of the recording
  * @param type the kind of the marker, see {@link MarkerKey}
- * @param data what the kind carries; empty for {@link ReplayMarkers#PLAIN}
+ * @param data what the kind carries, empty for {@link ReplayMarkers#PLAIN}
  * @param style how the marker looks in the playback overlay, a MiniMessage text
  *     of which the first colour is used
  */

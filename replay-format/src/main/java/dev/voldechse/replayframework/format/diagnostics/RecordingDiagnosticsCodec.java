@@ -17,14 +17,13 @@ import java.util.Objects;
  * empty, except numbers of primitive type, which are required. So
  * a file of a newer framework stays readable as far as this framework knows
  * its fields. The schema number only tells a reader which fields to
- * expect; it never makes a file unreadable.</p>
+ * expect. It never makes a file unreadable.</p>
  */
 public final class RecordingDiagnosticsCodec {
 
     private static final String WHAT = "diagnostics";
     private static final Codec<RecordingDiagnostics> CODEC = RecordCodec.of(RecordingDiagnostics.class);
 
-    /** Creates a stateless codec. */
     public RecordingDiagnosticsCodec() {
     }
 
@@ -52,7 +51,7 @@ public final class RecordingDiagnosticsCodec {
     /**
      * Writes the diagnostics to a new file atomically.
      *
-     * @param target the file; must not exist
+     * @param target the file, must not exist
      * @param diagnostics the diagnostics
      * @throws IOException when the file cannot be written
      */

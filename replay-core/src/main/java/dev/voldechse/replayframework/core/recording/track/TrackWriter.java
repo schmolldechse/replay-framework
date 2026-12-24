@@ -65,7 +65,7 @@ public class TrackWriter {
         Files.createDirectories(directory.resolve("checkpoints"));
     }
 
-    /** Creates the writer of a track; a track type with something of its own to write has its own. */
+    /** Creates the writer of a track. Track types with additional data have a separate writer. */
     static TrackWriter of(TrackSpec spec, Path workspace, String adapterId, ReplayBudget budget) throws IOException {
         return spec instanceof SubjectTrack subject
                 ? new SubjectTrackWriter(subject, workspace, adapterId, budget)
@@ -85,9 +85,9 @@ public class TrackWriter {
      * Records the next barrier: the seek point that resumes after it and,
      * when the track has content there, its checkpoint file.
      *
-     * @param barrier the barrier; its ordinal must follow the previous one
+     * @param barrier the barrier, its ordinal must follow the previous one
      * @param state the parts that restore the track's state
-     * @param window the frames the stream held in the barrier's window; they
+     * @param window the frames the stream held in the barrier's window, they
      *               follow the state they were captured over
      * @return the frames the checkpoint stores
      */
@@ -219,7 +219,7 @@ public class TrackWriter {
      *
      * @param spec the track specification, including recorded presence
      * @param segmentFiles segments in order
-     * @param checkpointFiles the checkpoint files by barrier ordinal; a barrier
+     * @param checkpointFiles the checkpoint files by barrier ordinal, a barrier
      *     at which the track had no content has none
      * @param index the track's index
      */

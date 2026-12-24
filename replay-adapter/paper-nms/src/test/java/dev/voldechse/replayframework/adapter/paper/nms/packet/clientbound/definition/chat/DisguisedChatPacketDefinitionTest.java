@@ -203,7 +203,7 @@ final class DisguisedChatPacketDefinitionTest {
             assertRoundTrip(protocol, new ClientboundDisguisedChatPacket(message, chatType));
         }
 
-        // A missing target is a distinct valid form; the decoration references
+        // A missing target is a distinct valid form. The decoration references
         // all three parameters so the absent-target fallback is exercised too.
         ChatType.Bound withoutTarget = new ChatType.Bound(
                 Holder.direct(customChatType()),

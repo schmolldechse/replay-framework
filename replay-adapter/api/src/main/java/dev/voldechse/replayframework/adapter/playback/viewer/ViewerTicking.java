@@ -16,8 +16,8 @@ public interface ViewerTicking {
      * state, such as after a world change, so it takes effect in order with
      * the frames queued before.
      *
-     * @param running whether the playback runs; the client's simulation stands otherwise
-     * @param speed the playback's speed; the client simulates at this multiple of its normal rate
+     * @param running whether the playback runs, the client's simulation stands otherwise
+     * @param speed the playback's speed, the client simulates at this multiple of its normal rate
      */
     void simulate(boolean running, PlaybackSpeed speed);
 }

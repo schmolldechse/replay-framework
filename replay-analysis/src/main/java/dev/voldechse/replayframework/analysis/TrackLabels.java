@@ -27,7 +27,7 @@ final class TrackLabels {
         return labels.get(trackId);
     }
 
-    /** The diagnostics with these labels; a track the manifest does not know gets none. */
+    /** The diagnostics with these labels. A track the manifest does not know gets none. */
     RecordingDiagnostics apply(RecordingDiagnostics diagnostics) {
         List<RecordingDiagnostics.TrackStatistics> tracks = diagnostics.tracks().stream()
                 .map(track -> new RecordingDiagnostics.TrackStatistics(

@@ -16,7 +16,7 @@ import java.util.function.UnaryOperator;
 /** The metadata of one replay in memory, with its history as the database keeps it. */
 public final class TestMetadata implements MetadataRepository {
 
-    /** A change with the state it replaced; its position is its revision minus one. */
+    /** A change with the state it replaced. Its position is its revision minus one. */
     private record Change(Instant at, MetadataRevisionOperation operation, MetadataSnapshot previous) {
     }
 

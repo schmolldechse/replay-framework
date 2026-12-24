@@ -22,7 +22,7 @@ public interface PacketInspectionService {
      * Opens a published replay.
      *
      * @param replayId a published replay
-     * @return the inspection; the caller closes it
+     * @return the inspection, which the caller has to close
      */
     CompletionStage<PacketInspection> open(ReplayId replayId);
 }

@@ -150,7 +150,7 @@ final class AddEntityPacketDefinition extends RebuildingPacketDefinition<
         // `data` is a type-discriminated union, not a universal entity ID.
         // Item frames and paintings encode their direction, falling blocks a
         // block-state ID, and wardens use 1 for the emerging pose. Projectiles
-        // encode an owner entity ID, with 0 meaning no owner; fishing hooks use
+        // encode an owner entity ID, with 0 meaning no owner. Fishing hooks use
         // their own entity ID when no owner exists. Only those non-zero owner
         // references may enter the identity map, otherwise unrelated values or
         // the projectile "no owner" sentinel would be corrupted.

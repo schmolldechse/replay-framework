@@ -12,12 +12,11 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * The one place that decides whether a replay can be played with the active
- * adapter. See {@code docs/format-versioning.md}.
+ * Decides whether a replay can be played with the active adapter.
  *
  * <p>{@link #of(ReplayManifest, AdapterDescriptor)} is the complete check.
  * {@link #ofCatalog} uses only what the catalog stores and what the stores
- * said about themselves, for listings without fetching the manifest; it cannot
+ * said about themselves, for listings without fetching the manifest. It cannot
  * see the numbers of the packets, which the complete check adds when the replay
  * is opened. Required features are not checked here: reading a manifest with an
  * unknown one already fails.</p>
@@ -64,7 +63,7 @@ public final class CompatibilityCheck {
      * @param replay the catalog row
      * @param stores where the stores are that the listed replays lie in
      * @param adapter the active adapter
-     * @return the result; the numbers of the packets are not checked
+     * @return the result, the numbers of the packets are not checked
      */
     public static ReplayCompatibility ofCatalog(
             ReplayRepository.ReplayRow replay,

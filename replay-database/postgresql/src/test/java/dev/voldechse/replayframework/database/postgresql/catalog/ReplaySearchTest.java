@@ -132,7 +132,7 @@ class ReplaySearchTest extends PersistenceTest {
                 .orderBy(ARENA, SortDirection.ASCENDING), matching.size()));
     }
 
-    /** PostgreSQL knows microseconds; two times that differ in nanoseconds only are equal to it. */
+    /** PostgreSQL knows microseconds. Two times that differ in nanoseconds only are equal to it. */
     @Test
     void pagesByValuesAsTheDatabaseComparesThem() {
         ReplayMetadataKey<Instant> played = ordered("example:played", Instant.class);

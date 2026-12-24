@@ -6,7 +6,7 @@ import dev.voldechse.replayframework.adapter.paper.nms.release.NmsAdapterVersion
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
 
-/** The packet IDs of the Minecraft version the tests run against; no test names a number of its own. */
+/** The packet IDs of the Minecraft version the tests run against. Tests do not contain numbers. */
 public final class PlayPackets {
 
     private PlayPackets() {

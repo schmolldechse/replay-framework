@@ -4,8 +4,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Something in a replay with state of its own: a player, or an entity with an
- * inventory no client receives without opening it.
+ * A player, or an entity with an inventory, whose state the replay stores.
  *
  * @param kind what the subject is
  * @param id a player's profile UUID or an entity's UUID

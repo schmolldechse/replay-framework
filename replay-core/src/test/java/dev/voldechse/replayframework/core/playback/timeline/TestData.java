@@ -54,7 +54,7 @@ public class TestData implements PlaybackData {
         return loaded ? new BufferWindow(0L, durationNanos) : new BufferWindow(positionNanos, positionNanos);
     }
 
-    /** What restores the scene; frames at the barrier's own time belong to the checkpoint. */
+    /** What restores the scene. Frames at the barrier's own time belong to the checkpoint. */
     @Override
     public Callable<Excerpt> restore(BarrierTimeline.Barrier barrier, long endNanos) {
         restoredAt = barrier;

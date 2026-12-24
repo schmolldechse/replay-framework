@@ -46,7 +46,7 @@ public final class CheckpointCaptures {
 
     /**
      * An encoder that answers its first capture with the first checkpoint
-     * and every later one with the next of the given captures; the last
+     * and every later one with the next of the given captures. The last
      * repeats.
      */
     static CheckpointEncoder encoder(BarrierCheckpointResult first, BarrierCheckpointResult... later) {

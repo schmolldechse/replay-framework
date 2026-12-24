@@ -15,7 +15,7 @@ import java.util.Objects;
 
 /**
  * Reads and writes {@code report.json}. Fields are written in record order
- * and {@code null} fields are left out; unknown fields are ignored on
+ * and {@code null} fields are left out. Unknown fields are ignored on
  * reading, so a report of a newer framework stays readable.
  */
 public final class ReplayReportCodec {
@@ -23,7 +23,6 @@ public final class ReplayReportCodec {
     private static final Codec<ReplayReport> CODEC = RecordCodec.of(ReplayReport.class);
     private static final JsonFormat JSON = JsonFormat.standard();
 
-    /** Creates a stateless codec. */
     public ReplayReportCodec() {
     }
 

@@ -1,6 +1,5 @@
 <script lang="ts">
-	// The logo: an R whose stem breaks for a rewind chevron. Its size is the
-	// consumer's to set; alone it names nothing, so words belong beside it.
+	// The logo: an R whose stem breaks for a rewind chevron. Its size is the consumer's to set.
 </script>
 
 <svg data-mark viewBox="0 0 100 128" aria-hidden="true">

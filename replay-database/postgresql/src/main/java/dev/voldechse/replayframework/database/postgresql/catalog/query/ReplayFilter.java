@@ -24,7 +24,7 @@ public final class ReplayFilter {
     /**
      * The condition a replay has to meet.
      *
-     * @throws IllegalStateException when nobody has registered a key of the query
+     * @throws IllegalStateException when a key of the query is not registered
      * @throws IllegalArgumentException when a key cannot be asked this way
      */
     public static Condition of(ReplayQuery query, MetadataRegistry registry) {

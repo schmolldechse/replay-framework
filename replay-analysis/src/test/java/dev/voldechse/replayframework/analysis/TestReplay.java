@@ -37,7 +37,7 @@ import java.util.stream.IntStream;
  * segments and two checkpoints.
  *
  * <p>Segment 0 holds tick 1 (3 frames of packet 7) and tick 2 (1 frame of
- * packet 9) within the first second; segment 1 holds tick 60 (2 frames of
+ * packet 9) within the first second. Segment 1 holds tick 60 (2 frames of
  * packet 7) at 3 seconds, so the second and third second are empty.</p>
  */
 final class TestReplay {
@@ -95,7 +95,7 @@ final class TestReplay {
             }
             files.add(file(root, ReplayManifest.ArtifactType.SEGMENT, path));
         }
-        // The first barrier has content; the track has none at the second, so that barrier has no file.
+        // The first barrier has content. The track has none at the second, so that barrier has no file.
         String checkpoint = track.directory() + "/checkpoints/%08d.checkpoint".formatted(0);
         new ReplayCheckpointWriter(root.resolve(checkpoint), ADAPTER)
                 .write(new ReplayCheckpoint(0, StatePart.single(List.of(new RawPacketFrame(

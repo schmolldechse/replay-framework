@@ -96,7 +96,6 @@ public record Row(List<Segment> segments, int indent, List<Sprite> sprites) {
             return new Segment(text, width, tooltip, action, Align.CENTER, line, pad, copy);
         }
 
-        /** Right aligned. */
         public Segment right() {
             return new Segment(text, width, tooltip, action, Align.END, line, pad, copy);
         }

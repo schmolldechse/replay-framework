@@ -17,18 +17,18 @@ import java.util.function.LongSupplier;
  * <p>The byte counter is the admission control. A producer reserves its
  * packet's payload size and a fixed overhead before publishing an entry, so an overflow
  * cannot look like a successfully accepted packet. The queue never waits for
- * space; the session converts {@link QueueOverflowException} into its
+ * space. The session converts {@link QueueOverflowException} into its
  * terminal {@code QUEUE_OVERFLOW} failure.</p>
  *
- * <p>The recording ends at the moment its queue closes. Whatever ends it closes
- * the queue, and nothing the queue accepted was captured later than that.</p>
+ * <p>The recording ends at the moment its queue closes. Every way to end it closes the queue, so no
+ * accepted packet was captured later.</p>
  */
 public final class SessionPacketQueue {
 
     private enum State {
         /** New entries may reserve bytes and publish. */
         OPEN,
-        /** New reservations are blocked; already reserved producers may publish. */
+        /** New reservations are refused. Producers with a reservation may still publish. */
         CLOSING,
         /** Closing was observed after all entries and producers drained. */
         CLOSED
@@ -48,7 +48,7 @@ public final class SessionPacketQueue {
     private final AtomicReference<State> state = new AtomicReference<>(State.OPEN);
     private final Semaphore signal = new Semaphore(0);
     private final LongSupplier nanoTime;
-    /** Guarded by this queue, as is leaving {@link State#OPEN}: whoever finds it empty is before the end. */
+    /** Guarded by this queue, as is leaving {@link State#OPEN}. */
     private OptionalLong end = OptionalLong.empty();
 
     public SessionPacketQueue(long maxBytes) {
@@ -67,7 +67,7 @@ public final class SessionPacketQueue {
     /**
      * Reserves bytes and publishes one packet without waiting for a consumer.
      * A producer that already passed the OPEN check is allowed to publish while
-     * close is racing; otherwise close could strand a reserved packet.
+     * close is racing. Otherwise close could strand a reserved packet.
      */
     public void enqueue(CaptureEvent packet) {
         Objects.requireNonNull(packet, "packet");

@@ -50,7 +50,7 @@ public abstract class TrackReader implements SegmentSource {
         this.segments = List.copyOf(segments);
     }
 
-    /** Reads a checkpoint as it is stored; an empty one when the track has none at the barrier. */
+    /** Reads a checkpoint as it is stored. An empty one when the track has none at the barrier. */
     protected abstract ReplayCheckpoint stored(int ordinal) throws IOException;
 
     public final TrackSpec track() {
@@ -62,7 +62,7 @@ public abstract class TrackReader implements SegmentSource {
         return segments;
     }
 
-    /** What restores the track at a barrier; empty when the track had nothing there. */
+    /** What restores the track at a barrier, empty when the track had nothing there. */
     public final ReplayCheckpoint checkpoint(BarrierTimeline.Barrier barrier) throws IOException {
         int ordinal = barrier.ordinal();
         synchronized (checkpoints) {

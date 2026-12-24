@@ -18,15 +18,11 @@ import java.util.UUID;
  * The blocks of one watch with state the scene does not show, such as the
  * contents of chests, inside what the watch's eyes cover.
  *
- * <p>A chunk that is loaded and covered is read completely once; every block
- * with state gets its complete state published. After that a block is read
- * only when the server says it changed, in the tick after, so a change and
- * its reversal within a second are two states. A block whose signature
- * changed gets its complete state published; a block that is gone gets a
- * removal. A chunk that leaves the coverage or unloads gets a removal for
- * each of its known blocks, so the recording does not keep their contents
- * past the time they were watched; it is read completely again when it
- * returns.</p>
+ * <p>A chunk that is loaded and covered is read completely once. Every block with state gets its
+ * complete state published. After that a block is read only when the server says it changed, in the
+ * tick after. If the signature of a block has changed, its complete state is published. If the
+ * block is gone, a removal is published. When a chunk leaves the coverage or unloads, a removal is
+ * published for each of its known blocks. It is read completely again when it is back.</p>
  *
  * <p>Runs on the server thread.</p>
  */
@@ -70,7 +66,7 @@ public final class BlockStates {
         }));
     }
 
-    /** Rebuilds the chunks to follow; the coverage is a new object every tick but rarely covers new chunks. */
+    /** Rebuilds the chunks to follow. The coverage is a new object every tick but rarely covers new chunks. */
     private void cover(Coverage now) {
         Set<Chunk> chunks = chunks(now);
         followed = now;
@@ -140,7 +136,6 @@ public final class BlockStates {
         return chunks;
     }
 
-    /** A chunk of a world. */
     record Chunk(String world, int x, int z) {
     }
 }

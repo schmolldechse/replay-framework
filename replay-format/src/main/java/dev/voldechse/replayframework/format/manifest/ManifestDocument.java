@@ -23,13 +23,12 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The JSON layout of {@code manifest.json}. Field order is the order in the
- * file; {@code null} fields are left out. Mapping to and from
- * {@link ReplayManifest} lives here, so the manifest itself knows nothing of
- * JSON.
+ * The JSON layout of {@code manifest.json}. Field order is the order in the file, {@code null}
+ * fields are left out. Mapping to and from {@link ReplayManifest} lives here, so the manifest does
+ * not depend on JSON.
  *
  * <p>A track is an object. Its {@code type} names a {@link TrackType}, its
- * {@code feature} the optional feature the type belongs to, if any; every
+ * {@code feature} the optional feature the type belongs to, if any. Every
  * other field is the type's own.</p>
  */
 record ManifestDocument(
@@ -59,7 +58,7 @@ record ManifestDocument(
     record Barrier(@DocumentNullable Long elapsedNanos) {
     }
 
-    /** One artifact file; {@code feature} is set exactly for feature files. */
+    /** One artifact file, {@code feature} is set exactly for feature files. */
     record File(@DocumentNullable String type, @DocumentNullable String path, @DocumentNullable Long sizeBytes,
             @DocumentNullable String sha256, @DocumentNullable String feature) {
 

@@ -19,7 +19,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 /** The menus of Replay Studio and what they need to act. */
 public final class ReplayMenus {
 
-    /** Opens a replay for a player; failures are reported by the caller. */
+    /** Opens a replay for a player. Failures are reported by the caller. */
     @FunctionalInterface
     public interface Opener extends BiFunction<Player, ReplayId, CompletionStage<PlaybackSession>> {
     }
@@ -43,7 +43,7 @@ public final class ReplayMenus {
         return replays;
     }
 
-    /** Opens the list of replays; the images come with the resource pack, which is requested first. */
+    /** Opens the list of replays. The images come with the resource pack, which is requested first. */
     public void openList(Player player) {
         if (packs == null || packs.isLoaded(player)) {
             screens.open(player, new ReplayListScreen(this));

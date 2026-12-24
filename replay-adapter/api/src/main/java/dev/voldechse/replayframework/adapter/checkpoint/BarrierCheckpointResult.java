@@ -38,7 +38,7 @@ public record BarrierCheckpointResult(
      * The complete state of one track.
      *
      * @param target the track
-     * @param state the parts of its state, in the order they are applied; a
+     * @param state the parts of its state, in the order they are applied, a
      *              part that did not change since an earlier checkpoint must
      *              have the same frames again
      */

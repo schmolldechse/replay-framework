@@ -12,15 +12,14 @@ import java.util.Optional;
  * {@link dev.voldechse.replayframework.format.track.type.TrackTypes} lists
  * those a reader knows.
  *
- * <p>A track of a type that names an optional feature may be ignored by a
- * reader that does not know the type; every other type is part of what a
- * replay is.</p>
+ * <p>A track of a type that names an optional feature may be ignored by a reader that does not know the type.
+ * Every other type is required.</p>
  *
- * @param id the stable, namespaced identifier, such as {@code replay:world}; never reused with another meaning
+ * @param id the stable, namespaced identifier, such as {@code replay:world}, never reused with another meaning
  * @param spec the class that describes the tracks of this type
- * @param fields how a description is written; the keys {@code type} and {@code feature} are the manifest's own
+ * @param fields how a description is written, the keys {@code type} and {@code feature} are the manifest's own
  * @param content what the frames of these tracks are
- * @param feature the feature these tracks belong to; empty for the types every replay may have
+ * @param feature the feature these tracks belong to, empty for the types every replay may have
  * @param <T> the class that describes the tracks of this type
  */
 public record TrackType<T extends TrackSpec>(
@@ -30,9 +29,9 @@ public record TrackType<T extends TrackSpec>(
     public enum Content {
         /** Clientbound packets that a playback client applies as they are. */
         SCENE,
-        /** Clientbound packets that describe state the scene does not show; read when asked for, never sent. */
+        /** Clientbound packets that describe state the scene does not show. Read when asked for, never sent. */
         STATE,
-        /** Data of the track type's own; its packet IDs mean nothing outside of it. */
+        /** Data of the track type's own. Its packet IDs mean nothing outside of it. */
         OWN
     }
 

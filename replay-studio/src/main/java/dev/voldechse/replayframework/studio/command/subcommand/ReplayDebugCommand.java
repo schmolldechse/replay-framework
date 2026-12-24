@@ -26,7 +26,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * {@code /replay debug}: the measurements of the viewer's own playback
- * session; {@code /replay debug dump} writes them to
+ * session, {@code /replay debug dump} writes them to
  * {@code plugins/ReplayStudio/diagnostics/<session>.json},
  * {@code /replay debug recording} shows the retries and packet errors of
  * recording, and

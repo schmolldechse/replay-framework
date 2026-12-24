@@ -46,7 +46,7 @@ final class SetBorderSizePacketDefinition extends RebuildingPacketDefinition<
 
     @Override
     protected ClientboundSetBorderSizePacket rebuild(Value value) {
-        // Paper exposes only a WorldBorder constructor; decode the exact
+        // Paper exposes only a WorldBorder constructor. Decode the exact
         // one-double packet shape instead of sourcing unrelated border state.
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {

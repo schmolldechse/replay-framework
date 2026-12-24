@@ -229,7 +229,7 @@ class TrackRecordingTest {
                 .findFirst()
                 .orElseThrow();
 
-        // The events are no frames; the second leave changes nothing; the last stretch is open.
+        // The events are no frames. The second leave changes nothing. The last stretch is open.
         assertEquals(List.of(1, 5), sequences(stateTrack));
         assertEquals(
                 List.of(new Presence(20L, java.util.OptionalLong.of(30L)),

@@ -84,7 +84,7 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
     private final Set<ReplayId> publishing = ConcurrentHashMap.newKeySet();
     /** Recordings whose markers are being stored right now or wait for their next attempt. */
     private final Set<ReplayId> storingMarkers = ConcurrentHashMap.newKeySet();
-    /** Opens when no further attempt may begin; every pause waits for it. */
+    /** Opens when no further attempt may begin. Every pause waits for it. */
     private final CountDownLatch suspension = new CountDownLatch(1);
     private volatile ReplayDiagnostics diagnostics = new ReplayDiagnostics();
 
@@ -136,7 +136,7 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
     }
 
-    /** Lets no further attempt begin; the sealed recordings are continued at the next start. */
+    /** Lets no further attempt begin. The sealed recordings are continued at the next start. */
     @Override
     public void suspend() {
         suspension.countDown();
@@ -146,7 +146,7 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
         return suspension.getCount() == 0L;
     }
 
-    /** Waits before the next attempt; returns whether there may be one. */
+    /** Waits before the next attempt. Returns whether there may be one. */
     private boolean pause(Duration duration) throws InterruptedIOException {
         try {
             return !suspension.await(duration.toNanos(), TimeUnit.NANOSECONDS);
@@ -158,7 +158,7 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
 
     /**
      * Stores the markers a running recording kept. One thread per recording
-     * stores them at a time; what is added meanwhile is stored after.
+     * stores them at a time. What is added meanwhile is stored after.
      */
     @Override
     public void markersChanged(DefaultRecordingSession session) {
@@ -197,15 +197,15 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
             storingMarkers.remove(replayId);
             if (stored > 0 && session.markers().size() > stored
                     && session.status() == RecordingStatus.RECORDING) {
-                // One was added after the last look and before this thread let go.
+                // A marker was added after the last check.
                 markersChanged(session);
             }
         }
     }
 
     /**
-     * Publishes a recording that has ended. Returns when it is available or
-     * failed; the session says which.
+     * Publishes a recording that has ended. Returns when it is available or failed. The status of
+     * the session contains the result.
      *
      * @throws FeatureUnavailableException when the server stops before that
      */
@@ -397,8 +397,8 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
 
     /**
      * The store the recording goes to: the one an earlier attempt placed it in, even if new
-     * recordings go elsewhere by now, else the active one. The catalog knows it before the first
-     * file is written, so whatever an attempt leaves behind can be found and deleted.
+     * recordings go elsewhere by now, else the active one. The catalog stores it before the first
+     * file is written, so that files of a failed attempt can be found and deleted.
      */
     private StoreId place(Job job, ReplayRepository.ReplayRow row) {
         if (row.store().isPresent()) {
@@ -661,7 +661,7 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
         try {
             leaseManager.release(job.replayId);
         } catch (RuntimeException ignored) {
-            // The catalog state is already committed; the lease runs out by itself.
+            // The catalog state is already committed. The lease runs out by itself.
         }
     }
 
@@ -685,7 +685,7 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
                 || cause instanceof IllegalStateException);
     }
 
-    /** Stores the markers of a recording in its metadata; repeating it stores none twice. */
+    /** Stores the markers of a recording in its metadata. Repeating it stores none twice. */
     @FunctionalInterface
     interface MarkerWriter {
         void write(ReplayId replayId, List<Marker> markers) throws IOException;
@@ -719,7 +719,7 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
      * One publication.
      *
      * @param replayId the replay
-     * @param session the session that recorded it; empty when a publication is resumed
+     * @param session the session that recorded it, empty when a publication is resumed
      */
     private record Job(ReplayId replayId, Optional<DefaultRecordingSession> session) {
 

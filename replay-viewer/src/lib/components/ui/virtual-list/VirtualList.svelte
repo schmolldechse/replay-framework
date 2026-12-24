@@ -157,7 +157,7 @@
 		ref?.scrollTo({ [axis.to]: to, behavior } as ScrollToOptions);
 	}
 
-	/** Forgets the measured sizes; they are measured again as the items are rendered. */
+	/** Forgets the measured sizes. They are measured again as the items are rendered. */
 	export function measure() {
 		sizes.clear();
 		version++;

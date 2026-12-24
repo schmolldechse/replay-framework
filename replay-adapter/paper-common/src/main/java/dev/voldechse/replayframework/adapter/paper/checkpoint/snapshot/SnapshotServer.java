@@ -10,10 +10,8 @@ public interface SnapshotServer {
     /** Runs the task on the server thread in a later tick, never in the one that is running. */
     void nextTick(Runnable task);
 
-    /** The keys of the loaded worlds. */
     List<String> worldKeys();
 
-    /** The loaded chunks of a world. */
     List<ChunkRef> loadedChunks(String worldKey);
 
     /**

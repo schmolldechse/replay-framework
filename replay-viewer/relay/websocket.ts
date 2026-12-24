@@ -17,13 +17,13 @@ export interface RelayOptions {
 }
 
 export interface SocketData {
-	/** The session a browser joins; absent for a server. */
+	/** The session a browser joins, absent for a server. */
 	join?: string;
 	connection?: Connection;
 }
 
 export interface Relay {
-	/** Handles a request of the relay's routes; `false` for every other path. */
+	/** Handles a request of the relay's routes. `false` for every other path. */
 	route(request: Request, server: Server<SocketData>): { response: Response | undefined } | false;
 	websocket: WebSocketHandler<SocketData>;
 	/** Lets go of every host, and with it of the browsers, so that a server that stops need not wait for them. */

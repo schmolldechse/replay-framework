@@ -15,7 +15,7 @@ import dev.voldechse.replayframework.api.replay.ReplayStateException;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.translation.Argument;
 
-/** What a sender is told about each failure the framework reports. */
+/** The messages for the failures of the framework. */
 final class FailureMessages {
     private FailureMessages() {
     }

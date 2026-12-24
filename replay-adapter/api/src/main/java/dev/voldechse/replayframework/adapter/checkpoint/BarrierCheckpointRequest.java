@@ -11,7 +11,7 @@ import java.util.Set;
  * The checkpoint of one barrier. All tasks share its window, so their
  * contributions describe the same point.
  *
- * @param coverage what the recording sees; the checkpoint holds this and no more
+ * @param coverage what the recording sees, the checkpoint holds this and no more
  * @param chunkLoading whether missing chunks of the coverage are loaded for the checkpoint
  * @param tasks one task per track type
  */

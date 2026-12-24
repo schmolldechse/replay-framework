@@ -15,7 +15,7 @@ import java.util.List;
  */
 public interface WatchValue<S> {
 
-    /** The name of the value, unique within a world; checkpoints order their packets by it. */
+    /** The name of the value, unique within a world. Checkpoints order their packets by it. */
     String key();
 
     /** The checkpoint family of its packets. */
@@ -26,7 +26,7 @@ public interface WatchValue<S> {
     /** Reads the current value. */
     S read();
 
-    /** The native packets that set a client to this reading, whatever it had before. */
+    /** The native packets that set a client to this reading, independently of its previous state. */
     List<Object> packets(S reading);
 
     /** Whether a client that has {@code sent} needs {@code current}. */
@@ -34,7 +34,7 @@ public interface WatchValue<S> {
         return !sent.equals(current);
     }
 
-    /** The packets that move a client from {@code sent} to {@code current}; empty when it needs none. */
+    /** The packets that move a client from {@code sent} to {@code current}, empty when it needs none. */
     default List<Object> changes(S sent, S current) {
         return changed(sent, current) ? packets(current) : List.of();
     }

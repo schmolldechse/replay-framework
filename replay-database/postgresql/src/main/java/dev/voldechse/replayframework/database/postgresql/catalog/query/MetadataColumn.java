@@ -29,7 +29,7 @@ public final class MetadataColumn {
         return METADATA.contains(DSL.val(part, REPLAY.METADATA).coerce(SQLDataType.JSONB));
     }
 
-    /** The value of a key as text; null when there is none. */
+    /** The value of a key as text, null when there is none. */
     public static Field<String> text(Key key) {
         return DSL.jsonbGetAttributeAsText(METADATA, key.asString());
     }

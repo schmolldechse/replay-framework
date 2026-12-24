@@ -9,7 +9,7 @@ import net.kyori.adventure.text.minimessage.tag.standard.StandardTags;
 
 /**
  * Reads the colour of a marker from its style. The style is MiniMessage text, but only the tags
- * that colour (colours, gradients, rainbow, transition) are read; any other tag stays plain text,
+ * that colour (colours, gradients, rainbow, transition) are read. Any other tag stays plain text,
  * so that a style from the editor can never run a click or a selector.
  */
 final class MarkerStyle {

@@ -43,7 +43,7 @@ public final class UnsupportedReplayFormatException extends CorruptReplayArtifac
      * Creates the exception for a replay with a readable manifest version that
      * requires unknown features.
      *
-     * @param unknownFeatures the required features this framework does not know; not empty
+     * @param unknownFeatures the required features this framework does not know, not empty
      */
     public UnsupportedReplayFormatException(Set<String> unknownFeatures) {
         super("unsupported replay: it requires unknown features "
@@ -66,7 +66,7 @@ public final class UnsupportedReplayFormatException extends CorruptReplayArtifac
         return version;
     }
 
-    /** The unknown required features; empty when the version is the reason. */
+    /** The unknown required features, empty when the version is the reason. */
     public Set<String> unknownFeatures() {
         return Collections.unmodifiableSet(unknownFeatures);
     }

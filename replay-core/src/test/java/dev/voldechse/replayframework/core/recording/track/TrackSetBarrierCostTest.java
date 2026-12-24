@@ -49,7 +49,7 @@ class TrackSetBarrierCostTest {
         for (int ordinal = 0; ordinal < BARRIERS; ordinal++) {
             List<Contribution> contributions = new ArrayList<>();
             for (int index = 0; index < TRACKS; index++) {
-                // Only a few subjects have state at a barrier; the rest are alive but unchanged.
+                // Only a few subjects have state at a barrier. The rest are alive but unchanged.
                 List<RawPacketFrame> frames = index < BUSY
                         ? List.of(RawPacketFrame.untimed(1, PacketPayload.copyOf(new byte[8])))
                         : List.of();

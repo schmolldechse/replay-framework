@@ -8,8 +8,8 @@ export function precise(nanos: number): string {
 }
 
 /**
- * Reads `12`, `12.5`, `3:26`, `3:26.050` or `1:02:03` as nanoseconds;
- * undefined when the text is no position.
+ * Reads `12`, `12.5`, `3:26`, `3:26.050` or `1:02:03` as nanoseconds.
+ * Undefined when the text is no position.
  */
 export function parsePosition(text: string): number | undefined {
 	const match = /^(?:(?:(\d+):)?(\d+):)?(\d+)(?:\.(\d{1,3}))?$/.exec(text.trim());

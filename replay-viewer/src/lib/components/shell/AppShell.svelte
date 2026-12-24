@@ -107,7 +107,7 @@
 		margin-left: auto;
 	}
 
-	/* Where it gets tight, what is open gives way, never the identity. */
+	/* On narrow screens the open item is shortened, not the identity. */
 	[data-shell-header] > :global([data-component="identity"]) {
 		flex: none;
 		margin-right: 14px;
@@ -250,7 +250,7 @@
 			position: absolute;
 		}
 
-		/* Without views there is a line of its own for what is open. */
+		/* Without views the open item has a separate line. */
 		:global([data-component="app-shell"]:not([data-views])) [data-shell-header] {
 			display: grid;
 			grid-template-areas:

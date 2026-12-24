@@ -15,7 +15,7 @@ import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
  * Contract for {@code minecraft:set_player_team}.
  *
  * <p>Argus reads the scoreboard of the scene and the packet is replayed with
- * the names of the playback session; see {@code ScoreboardRewrites}.</p>
+ * the names of the playback session. See {@code ScoreboardRewrites}.</p>
  */
 final class SetPlayerTeamPacketDefinition
         extends ClientboundPacketDefinition<NmsReplayPacketRewriter> {

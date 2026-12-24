@@ -1,6 +1,7 @@
 // The register of everything the pack holds. Graphics declare themselves here once, with their
-// size and, for panels, the areas that hold text; render.ts writes the images and pack.json from
-// it, so the Java generator and the plugin read the same measures as the drawing uses.
+// size and, for panels, the areas that hold text. The script render.ts writes the images and
+// pack.json from it, so the Java generator and the plugin read the same measures as the drawing
+// uses.
 
 /** The namespace of the pack's assets. */
 export const NAMESPACE = "replay_studio";
@@ -31,9 +32,9 @@ export interface Typeface {
   license: string;
   /** The em in units. */
   size: number;
-  /** Rasterisation per unit; 4 or more keeps edges smooth. */
+  /** Rasterisation per unit. 4 or more keeps edges smooth. */
   oversample: number;
-  /** [x, y] in units; positive y moves down. */
+  /** [x, y] in units. Positive y moves down. */
   shift: [number, number];
 }
 
@@ -87,7 +88,7 @@ export function overlay(name: string, width: number, body: string, scale?: numbe
 
 /**
  * A frame of the spinner, shown as the subtitle of a title in the middle of the screen. The body is
- * 18 units high; the pack adds the empty rows below it that its position needs.
+ * 18 units high. The pack adds the empty rows below it that its position needs.
  */
 export function spinner(name: string, width: number, body: string, scale?: number): void {
   image(name, "spinner", width, SPINNER_HEIGHT, body, scale);

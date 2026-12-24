@@ -8,9 +8,8 @@ import net.kyori.adventure.key.Key;
 import org.bukkit.inventory.EquipmentSlot;
 
 /**
- * The viewer's clicks on what the replay shows. The bridge reads them from the
- * viewer's serverbound packets and keeps them from the server, which knows no
- * such entity or block.
+ * The viewer's clicks on what the replay shows. The bridge reads them from the viewer's serverbound
+ * packets and keeps them from the server, which does not have this entity or block.
  */
 public interface ViewerInteractions {
 

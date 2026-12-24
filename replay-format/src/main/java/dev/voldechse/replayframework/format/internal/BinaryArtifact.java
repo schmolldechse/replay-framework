@@ -37,7 +37,7 @@ public final class BinaryArtifact {
     /**
      * Reads the magic and the version of an artifact kind.
      *
-     * @return the version the artifact declares; readable by this framework
+     * @return the version the artifact declares, readable by this framework
      * @throws UnsupportedReplayFormatException when the version cannot be read
      * @throws CorruptReplayArtifactException when the magic does not match
      */
@@ -70,12 +70,10 @@ public final class BinaryArtifact {
         return adapterId;
     }
 
-    /** Writes an adapter ID. */
     public static void writeAdapterId(OutputStream output, String adapterId) throws IOException {
         Wire.writeString(output, requireAdapterId(adapterId));
     }
 
-    /** Reads an adapter ID. */
     public static String readAdapterId(InputStream input)
             throws IOException, CorruptReplayArtifactException {
         return Wire.readString(input, MAX_ADAPTER_ID_BYTES, "adapter id");

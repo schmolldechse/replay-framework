@@ -48,7 +48,7 @@ public final class Migrations {
     /**
      * {@return a builder}
      *
-     * @param current the version this code writes; at least 1
+     * @param current the version this code writes, at least 1
      */
     public static Builder builder(int current) {
         return new Builder(current);
@@ -144,7 +144,7 @@ public final class Migrations {
         /**
          * {@return this builder}
          *
-         * @param key the version key; {@value #DEFAULT_KEY} by default
+         * @param key the version key, {@value #DEFAULT_KEY} by default
          */
         public Builder key(String key) {
             Objects.requireNonNull(key, "key");
@@ -171,7 +171,7 @@ public final class Migrations {
         /**
          * {@return this builder}
          *
-         * @param from the version the step reads; it writes {@code from + 1}
+         * @param from the version the step reads, it writes {@code from + 1}
          * @param migration the step
          */
         public Builder step(int from, Migration migration) {

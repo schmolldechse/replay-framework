@@ -56,7 +56,7 @@ public final class ReplayIndex {
     /**
      * Creates an immutable index.
      *
-     * @param points one seek point per checkpoint barrier, in barrier order; at least one
+     * @param points one seek point per checkpoint barrier, in barrier order, at least one
      * @param segments the time window of each segment, in segment order
      * @return immutable replay index
      */
@@ -64,12 +64,12 @@ public final class ReplayIndex {
         return new ReplayIndex(points, segments);
     }
 
-    /** The seek points, one per checkpoint barrier; the point at position <i>n</i> is barrier <i>n</i>. */
+    /** The seek points, one per checkpoint barrier. The point at position <i>n</i> is barrier <i>n</i>. */
     public List<SeekPoint> points() {
         return points;
     }
 
-    /** The time window of each segment; the window at position <i>n</i> is segment <i>n</i>. */
+    /** The time window of each segment. The window at position <i>n</i> is segment <i>n</i>. */
     public List<SegmentWindow> segments() {
         return segments;
     }

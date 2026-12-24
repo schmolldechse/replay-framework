@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.api.document.node;
 
-/** A boolean; {@link #TRUE} and {@link #FALSE} are the only instances. */
+/** A boolean. {@link #TRUE} and {@link #FALSE} are the only instances. */
 public enum BooleanNode implements ValueNode {
     /** {@code true} */
     TRUE,

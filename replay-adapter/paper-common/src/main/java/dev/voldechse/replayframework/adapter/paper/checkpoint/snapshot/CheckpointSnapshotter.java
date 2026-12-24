@@ -27,13 +27,13 @@ import java.util.function.Supplier;
  * than a budget per tick.
  *
  * <p>A snapshot has a window. At its opening point each {@link CheckpointPart}
- * detaches what cannot be spread; the selected chunks
+ * detaches what cannot be spread. The selected chunks
  * follow over the next ticks, as many per tick as the budget lets through.
  * The window closes at the tick that read the last chunk. The core folds the
  * frames the recording captured meanwhile into the checkpoint, so it
  * describes the state at the closing point.</p>
  *
- * <p>Requests are made from any thread; everything else runs on the server
+ * <p>Requests are made from any thread. Everything else runs on the server
  * thread. Chunks that unload during the window are left out, and the
  * recording's own stream tells playback that they went.</p>
  */
@@ -276,7 +276,8 @@ public final class CheckpointSnapshotter implements SnapshotSource, AutoCloseabl
                 try {
                     server.release(entry.getKey(), entry.getValue());
                 } catch (RuntimeException ignored) {
-                    // The window is over; a chunk that cannot be let go of unloads with its world.
+                    // The window is over. A chunk ticket that cannot be released ends when its
+                    // world unloads.
                 }
             }
             held.clear();

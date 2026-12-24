@@ -33,7 +33,7 @@ import java.util.function.Supplier;
  * and writes {@code diagnostics.json} when the recording is sealed.
  *
  * <p>Owned by the writer thread of one recording. A frame costs a few
- * increments; nothing is allocated per frame. Diagnostics are best effort:
+ * increments. Nothing is allocated per frame. Diagnostics are best effort:
  * a failure to write them never fails the recording.</p>
  */
 public final class RecordingDiagnosticsCollector {
@@ -75,7 +75,7 @@ public final class RecordingDiagnosticsCollector {
     /**
      * Creates a collector with its own clock.
      *
-     * @param nanoClock the {@link System#nanoTime()} clock; it ends the
+     * @param nanoClock the {@link System#nanoTime()} clock, it ends the
      *         timeline when the recording is sealed
      */
     RecordingDiagnosticsCollector(

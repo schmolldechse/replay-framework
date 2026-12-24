@@ -22,7 +22,7 @@ public abstract class ScoreboardValue implements WatchValue<SequencedMap<String,
     /**
      * One team, objective or score.
      *
-     * @param identity what cannot change on a client, such as a team's members;
+     * @param identity what cannot change on a client, such as a team's members,
      *                 another identity removes the item and adds it again
      * @param shown what a client can change in place
      * @param add the packets that create it

@@ -15,7 +15,7 @@ import java.util.concurrent.CompletionStage;
  * of the window into the checkpoint, so it describes the state at the closing
  * point.</p>
  *
- * <p>Each track type is asked with its own {@link CheckpointTask}; the result
+ * <p>Each track type is asked with its own {@link CheckpointTask}. The result
  * has one contribution per track.</p>
  */
 public interface CheckpointEncoder {

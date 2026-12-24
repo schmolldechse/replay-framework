@@ -37,7 +37,7 @@ public final class TestTrack extends TrackReader {
 
     /**
      * @param checkpoints what restores the track, by barrier
-     * @param frames its frames in order; those at the time of a barrier follow it
+     * @param frames its frames in order, those at the time of a barrier follow it
      */
     public static TestTrack of(
             TrackSpec track,

@@ -6,7 +6,7 @@ import dev.voldechse.replayframework.api.id.ReplayId;
 import java.util.Objects;
 
 /**
- * This server cannot use the replay; {@link #compatibility()} says why.
+ * This server cannot use the replay. {@link #compatibility()} says why.
  *
  * @since 1.0
  */
@@ -18,7 +18,7 @@ public final class IncompatibleReplayException extends ReplayFailureException {
      * Creates the failure of a replay this server cannot use.
      *
      * @param replayId the replay
-     * @param compatibility why it cannot be played; never {@code Playable}
+     * @param compatibility why it cannot be played, never {@code Playable}
      */
     public IncompatibleReplayException(ReplayId replayId, ReplayCompatibility compatibility) {
         super(codeOf(compatibility), "replay " + replayId + " cannot be used here: " + compatibility.describe(), null);

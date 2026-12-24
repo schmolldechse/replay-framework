@@ -25,7 +25,6 @@ public record TestDatabase(String name) {
     private static final String USER = "postgres";
     private static final AtomicInteger CREATED = new AtomicInteger();
 
-    /** Creates a database. */
     public static TestDatabase create() {
         TestDatabase database = new TestDatabase("test_" + CREATED.incrementAndGet());
         new TestDatabase(USER).execute("create database " + database.name());

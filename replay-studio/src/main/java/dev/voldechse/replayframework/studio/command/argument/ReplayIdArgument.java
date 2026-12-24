@@ -16,7 +16,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
-/** The ID of a replay; suggests the newest stored ones. */
+/** The ID of a replay. Suggests the newest stored ones. */
 public final class ReplayIdArgument implements CustomArgumentType.Converted<ReplayId, UUID> {
 
     private final Supplier<ReplayCommand.Context> context;

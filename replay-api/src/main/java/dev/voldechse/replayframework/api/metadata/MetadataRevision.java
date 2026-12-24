@@ -4,12 +4,12 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * A state the metadata of a replay had, and what made it. Revision zero is the
- * state the recording left; every later one was made by a mutation.
+ * A state of the metadata and the operation that created it. Revision zero is the state after the
+ * recording. Every later one was created by a mutation.
  *
  * @param revision revision number, from zero
- * @param timestamp when the revision was made; for revision zero, when the
- *                  replay was created
+ * @param timestamp when the revision was made. For revision zero this is when the replay was
+ *                  created
  * @param operation what made the revision
  * @param snapshot complete metadata snapshot at this revision
  */

@@ -41,7 +41,7 @@ public interface ArgusPlatform {
     /** Builds the native packet that removes entities. */
     Object removeEntities(int[] entityIds);
 
-    /** Builds the native packets for the status effects an entity has now; none when it has none. */
+    /** Builds the native packets for the current status effects of an entity. */
     List<Object> effects(String world, int entityId);
 
     /**
@@ -73,7 +73,7 @@ public interface ArgusPlatform {
      * Looks at the subjects with state of their own inside the areas of one
      * world: its players and the entities whose state no client receives
      * without opening them, such as the inventory of a llama. Every subject is
-     * in the list every tick; a sample says whether its state may have changed.
+     * in the list every tick. A sample says whether its state may have changed.
      *
      * @param changed whether the server changed an object, such as an inventory
      */
@@ -81,8 +81,8 @@ public interface ArgusPlatform {
 
     /**
      * Looks at the blocks of one chunk with state the scene does not show,
-     * such as chests and their contents. Empty when the chunk is not loaded;
-     * a chunk is never loaded for this.
+     * such as chests and their contents. Empty when the chunk is not loaded.
+     * A chunk is never loaded for this.
      */
     Optional<List<BlockSample>> blockStates(String world, int chunkX, int chunkZ);
 

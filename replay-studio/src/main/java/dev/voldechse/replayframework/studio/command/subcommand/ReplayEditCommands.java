@@ -39,11 +39,10 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * {@code /replay edit}: lets a browser edit the metadata of a stored replay.
- * The browser only proposes; whoever started the editor reviews a proposal
- * with {@code apply <code>} and writes it with {@code confirm <code>}. The
- * permission is checked again then. The audit log names the replay, the
- * revision and the changed fields, never the link or a value.
+ * {@code /replay edit}: lets a browser edit the metadata of a stored replay. The browser only
+ * proposes. The person who started the editor reviews a proposal with {@code apply <code>} and
+ * writes it with {@code confirm <code>}. The permission is checked again then. The audit log names
+ * the replay, the revision and the changed fields, never the link or a value.
  *
  * <p>Every method is called on the server thread.</p>
  */
@@ -70,7 +69,6 @@ public final class ReplayEditCommands implements Listener, AutoCloseable {
         this.sessions = new SenderSessions<>(plugin, audit, new EditorVoice());
     }
 
-    /** {@code /replay edit}. */
     public LiteralArgumentBuilder<CommandSourceStack> build() {
         return Commands.literal("edit")
                 // The editor shows every value it lets a browser change.
@@ -144,7 +142,7 @@ public final class ReplayEditCommands implements Listener, AutoCloseable {
         MetadataProposal proposal = proposal(session, command);
         session.apply(proposal.code()).whenComplete((written, failure) -> {
             if (failure == null) {
-                // Written on this thread: the change is stored, whatever happens to the server now.
+                // Written on this thread, because the change is already stored.
                 audit.record(sender, appliedEntry(session.replayId(), written.revision(), proposal));
                 say(sender, Component.translatable("replay-studio.editor.revision-saved.message",
                         StudioArguments.id("id", sender, session.replayId().value()),
@@ -215,7 +213,7 @@ public final class ReplayEditCommands implements Listener, AutoCloseable {
                 Argument.string("count", String.valueOf(browsers)));
     }
 
-    /** Without the code: whoever confirms is meant to have seen the change in the browser. */
+    /** Without the code, because the person who confirms should have seen the change in the browser. */
     static Component proposed(ReplayId replayId) {
         return Component.translatable("replay-studio.editor.change-proposed.warning",
                 Argument.string("id", String.valueOf(replayId.value())));
@@ -251,7 +249,7 @@ public final class ReplayEditCommands implements Listener, AutoCloseable {
         return List.copyOf(lines);
     }
 
-    /** Shown as plain text, whatever it holds. The console gets all of it. */
+    /** Shown as plain text. The console gets all of it. */
     private static Component value(Optional<String> value, String absentKey, boolean player) {
         if (value.isEmpty()) {
             return Component.translatable(absentKey);

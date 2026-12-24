@@ -81,7 +81,7 @@ public final class NmsSnapshotProvider implements DetachedWorld {
     @Override
     public List<PacketBlueprint> globalPackets(Coverage coverage, ScoreboardSource scoreboard) {
         List<PacketBlueprint> packets = new ArrayList<>();
-        // They belong to no world; a blueprint names one only to be ordered by it.
+        // They belong to no world. The world of a blueprint is only used for the order.
         String listWorld = server.getWorlds().getFirst().getKey().toString();
         addValue(packets, new NmsPlayerList(), listWorld);
         addValue(packets, new NmsScoreboard(() -> coverage, scoreboard), listWorld);
@@ -152,7 +152,7 @@ public final class NmsSnapshotProvider implements DetachedWorld {
         values.add(new NmsBossBars(level, () -> coverage, bossBars));
         values.add(new NmsMaps(level, () -> coverage));
         values.forEach(value -> addValue(packets, value, worldKey));
-        // PlayerList owns one server-wide value; include it in every world's scoped state.
+        // PlayerList owns one server-wide value. Include it in every world's scoped state.
         packets.add(blueprint(
                 new ClientboundSetSimulationDistancePacket(
                         level.getServer().getPlayerList().getSimulationDistance()),

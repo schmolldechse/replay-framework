@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 470" width="1200" height="470" role="img" aria-labelledby="t d">
+<title id="t">Who does what during a playback</title>
+<desc id="d">The plugin saves the player to a file, moves them to a viewer world and opens the playback. The framework then sends the recorded world while the viewer controls the timeline. The playback ends through close, because the viewer leaves, because the server stops, because the replay is deleted, or after an error. The framework always reports PlaybackCompleted, and the plugin restores the player.</desc>
+<style>text{font-family:'Source Sans 3','Segoe UI',system-ui,-apple-system,Helvetica,Arial,sans-serif;font-size:18px;fill:#f0efec}.m{font-family:'IBM Plex Mono',ui-monospace,Consolas,Menlo,monospace}.s{fill:#c3c2b7}.q{fill:#98968f}.b{font-weight:600}</style>
+<rect width="1200" height="470" rx="10" fill="#0e0e10"/>
+<rect x="40" y="40" width="1120" height="130" rx="10" fill="#18181b"/>
+<rect x="40" y="200" width="1120" height="230" rx="10" fill="#18181b"/>
+<text x="60" y="72" class="b" style="font-size:20px;">Your plugin</text>
+<text x="60" y="232" class="b" style="font-size:20px;">Framework</text>
+<rect x="60" y="90" width="190" height="64" rx="6" fill="#09090b" stroke="#3a3a37" stroke-width="1"/>
+<text x="74" y="117" class="b" style="font-size:18px;">Save the player</text>
+<text x="74" y="140" class="s" style="font-size:16px;">to a file</text>
+<rect x="290" y="90" width="210" height="64" rx="6" fill="#09090b" stroke="#3a3a37" stroke-width="1"/>
+<text x="304" y="117" class="b" style="font-size:18px;">Prepare</text>
+<text x="304" y="140" class="s" style="font-size:16px;">viewer world, inventory</text>
+<rect x="540" y="90" width="190" height="64" rx="6" fill="#09090b" stroke="#3a3a37" stroke-width="1"/>
+<text x="554" y="117" class="m" style="font-size:16px;">open(request)</text>
+<text x="554" y="140" class="s" style="font-size:16px;">the replay loads</text>
+<rect x="930" y="90" width="210" height="64" rx="6" fill="#09090b" stroke="#a5a0f5" stroke-width="2"/>
+<text x="944" y="117" class="b" style="font-size:18px;">Restore the player</text>
+<text x="944" y="140" class="s" style="font-size:16px;">from the file</text>
+<path d="M250 122L288 122" fill="none" stroke="#6b6a64" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="288.0,122.0 278.1,117.2 278.1,126.8" fill="#6b6a64"/>
+<path d="M500 122L538 122" fill="none" stroke="#6b6a64" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="538.0,122.0 528.1,117.2 528.1,126.8" fill="#6b6a64"/>
+<rect x="540" y="250" width="340" height="96" rx="6" fill="#09090b" stroke="#3a3a37" stroke-width="1"/>
+<text x="556" y="278" class="b">Sends the recorded world</text>
+<text x="556" y="302" class="s" style="font-size:16px;">only to this player</text>
+<rect x="556" y="320" width="308" height="8" rx="4" fill="#3a3a37"/>
+<rect x="556" y="320" width="176" height="8" rx="4" fill="#a5a0f5"/>
+<circle cx="732" cy="324" r="8" fill="#a5a0f5" stroke="#09090b" stroke-width="3"/>
+<text x="556" y="376" class="s" style="font-size:16px;">The viewer pauses, seeks, changes the speed</text>
+<text x="556" y="398" class="s" style="font-size:16px;">and follows players into other worlds.</text>
+<path d="M635 154L635 248" fill="none" stroke="#6b6a64" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="635.0,248.0 639.8,238.1 630.2,238.1" fill="#6b6a64"/>
+<rect x="930" y="250" width="210" height="64" rx="6" fill="#09090b" stroke="#a5a0f5" stroke-width="2"/>
+<text x="944" y="277" class="m" style="font-size:16px;">PlaybackCompleted</text>
+<text x="944" y="300" class="s" style="font-size:16px;">arrives exactly once</text>
+<path d="M880 282L928 282" fill="none" stroke="#6b6a64" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="928.0,282.0 918.1,277.2 918.1,286.8" fill="#6b6a64"/>
+<path d="M1035 250L1035 156" fill="none" stroke="#a5a0f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="1035.0,156.0 1030.2,165.9 1039.8,165.9" fill="#a5a0f5"/>
+<text x="60" y="270" style="font-size:17px;">Reasons for the end</text>
+<text x="60" y="298" class="m" style="font-size:15px;">CLOSED</text>
+<text x="270" y="298" class="s" style="font-size:16px;">your plugin calls close()</text>
+<text x="60" y="324" class="m" style="font-size:15px;">VIEWER_DISCONNECTED</text>
+<text x="270" y="324" class="s" style="font-size:16px;">the viewer leaves the server</text>
+<text x="60" y="350" class="m" style="font-size:15px;">RUNTIME_SHUTDOWN</text>
+<text x="270" y="350" class="s" style="font-size:16px;">the server stops</text>
+<text x="60" y="376" class="m" style="font-size:15px;">REPLAY_DELETED</text>
+<text x="270" y="376" class="s" style="font-size:16px;">the replay is deleted</text>
+<text x="60" y="402" class="m" style="font-size:15px;">FAILED</text>
+<text x="270" y="402" class="s" style="font-size:16px;">an error</text>
+</svg>

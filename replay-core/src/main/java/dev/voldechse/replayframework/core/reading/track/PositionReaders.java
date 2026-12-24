@@ -9,8 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Reads the tracks of one replay at positions. A track is opened with the
- * first question about it, so what nobody asks for is never fetched.
+ * Reads the tracks of one replay at positions. A track is opened with the first question about it.
  */
 public final class PositionReaders {
 
@@ -35,7 +34,7 @@ public final class PositionReaders {
                 opener.open(track), manifest.barriers(), manifest.durationNanos()));
     }
 
-    /** The reader that is kept for a track; the given one when there is none yet. */
+    /** The reader that is kept for a track. The given one when there is none yet. */
     private synchronized PositionReader known(TrackKey track, PositionReader opened) {
         PositionReader known = readers.get(track);
         if (known == null && opened != null) {

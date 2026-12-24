@@ -13,10 +13,9 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * A replay in its store, with its tracks. Each track is opened when somebody
- * first reads it, and then everybody reads it through the same reader. What
- * the frames mean is not known here, so it also reads replays of adapters
- * this server does not have.
+ * A replay in its store, with its tracks. Each track is opened at its first use. All callers share
+ * its reader. What the frames mean is not known here, so it also reads replays of adapters this
+ * server does not have.
  */
 public final class StoredReplay {
 

@@ -157,7 +157,7 @@
 			onpointercancel?.(event);
 			release();
 		},
-		// A key commits when it is let go, so that holding it commits once.
+		// A key commits when it is released, so that holding it commits only once.
 		onkeyup(event: KeyboardEvent & { currentTarget: EventTarget & HTMLSpanElement }) {
 			onkeyup?.(event);
 			if (keyValue(event.key, min, scale, false) !== undefined) report(onValueCommit);

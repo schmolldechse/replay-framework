@@ -71,7 +71,7 @@ final class SetEquipmentPacketDefinition extends RebuildingPacketDefinition<
                         .toList());
     }
 
-    /** Keeps the wire order; repeated slots must not be collapsed into a map. */
+    /** Keeps the wire order. Repeated slots must not be collapsed into a map. */
     record Value(int entityId, List<EquipmentEntry> entries) {
 
         Value {

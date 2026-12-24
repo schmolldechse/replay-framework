@@ -46,7 +46,7 @@ public final class DefaultMetadataEditorService implements MetadataEditorService
      * @param metadata writes confirmed changes
      * @param repository reads the stored metadata and its history
      * @param registry the registered keys
-     * @param sessions opens the sessions; without a relay none starts
+     * @param sessions opens the sessions, without a relay none starts
      * @param lifetime when unused sessions end
      * @param executor runs the calls to listeners and the work on the catalog
      */

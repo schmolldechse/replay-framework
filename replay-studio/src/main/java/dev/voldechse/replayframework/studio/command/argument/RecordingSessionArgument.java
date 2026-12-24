@@ -15,7 +15,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
-/** The ID of a recording session; suggests the running ones. */
+/** The ID of a recording session. Suggests the running ones. */
 public final class RecordingSessionArgument implements CustomArgumentType.Converted<RecordingSessionId, UUID> {
 
     private final Supplier<Collection<RecordingSession>> running;

@@ -8,9 +8,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Understands what an adapter recorded. Everything the framework says about
- * the content of a replay comes from here, whether a viewer watches it or
- * nobody does. Only frames of a replay this adapter can play may be passed in.
+ * Understands what an adapter recorded. Used for playbacks and for replays that are read without a
+ * viewer. Only frames of a replay this adapter can play may be passed in.
  *
  * <p>An adapter has one, which every reader shares: implementations keep
  * nothing between calls, are thread-safe and need no player connection.</p>
@@ -18,13 +17,12 @@ import java.util.Optional;
 public interface RecordedContent {
 
     /**
-     * The scene of one recorded world. Each world has a scene of its own:
-     * an entity keeps its ID when it changes the world, so frames of several
-     * worlds say nothing about each other's entities.
+     * The scene of one recorded world. Each world has a separate scene, because an entity keeps its
+     * ID when it changes the world.
      *
      * @param world the namespaced key of the world
      * @param global the frames of the global track that restore it at a
-     *               position; they name the players
+     *               position, they name the players
      * @param frames the frames of the world's track that restore it at the
      *               same position
      */
@@ -34,7 +32,7 @@ public interface RecordedContent {
      * The state of a subject.
      *
      * @param frames the frames that restore the subject's track at a position
-     * @return the state; empty when the frames describe none
+     * @return the state, empty when the frames describe none
      */
     Optional<SubjectState> subject(RecordedSubject subject, List<RawPacketFrame> frames);
 
@@ -43,7 +41,7 @@ public interface RecordedContent {
      *
      * @param frames the frames that restore the container track of the
      *               block's world at a position
-     * @return the contents; empty when the frames know no such block
+     * @return the contents, empty when the frames do not contain the block
      */
     Optional<SubjectState> block(BlockPosition position, List<RawPacketFrame> frames);
 

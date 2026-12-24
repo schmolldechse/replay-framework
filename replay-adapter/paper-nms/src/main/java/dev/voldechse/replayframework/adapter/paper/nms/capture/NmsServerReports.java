@@ -48,12 +48,14 @@ import net.minecraft.world.phys.Vec3;
 import org.bukkit.craftbukkit.CraftWorld;
 
 /**
- * Knows what the objects of a {@link ServerEvent} are, and says what the event
- * means to a recording.
+ * Translates a {@link ServerEvent} with its objects to packets for a recording.
  */
 final class NmsServerReports {
 
-    /** How far from each player {@code Raid.playSound} plays the horn, and how loud; it keeps both to itself. */
+    /**
+     * How far from each player {@code Raid.playSound} plays the horn, and how loud. The server does
+     * not expose these values.
+     */
     static final float RAID_HORN_DISTANCE = 13.0F;
     static final float RAID_HORN_VOLUME = 64.0F;
 
@@ -63,7 +65,7 @@ final class NmsServerReports {
         this.minecraft = Objects.requireNonNull(minecraft, "minecraft");
     }
 
-    /** What an event means; empty when a recording keeps nothing of it. */
+    /** The packets for an event. Empty if a recording does not need it. */
     List<ServerReport> of(ServerEvent event) {
         return switch (event) {
             case ServerEvent.SentAround sent -> List.of(new ServerReport.Sent(
@@ -91,7 +93,6 @@ final class NmsServerReports {
             case ServerEvent.ContentsChanged changed -> changed.owner() instanceof BlockEntity block
                     ? blockChanged(block.getLevel(), block.getBlockPos())
                     : List.of(new ServerReport.Changed(new StateChange.Owner(changed.owner())));
-            // What it had goes with the old data, and what it has now comes with the new.
             case ServerEvent.EntityLoading loading -> changed(loading.entity(), entity ->
                     NmsEffects.ended(entity.getId(), NmsEffects.of(entity)));
             case ServerEvent.EntityLoaded loaded -> {
@@ -110,8 +111,8 @@ final class NmsServerReports {
     }
 
     /**
-     * A change of an entity. While the world is generated on other threads an
-     * entity belongs to no scene yet; what it has then is read when it appears.
+     * A change of an entity. While the world is generated on other threads an entity belongs to no
+     * scene yet. Its state is read when it appears.
      */
     private static List<ServerReport> changed(Object changed, Function<Entity, List<Object>> packets) {
         Entity entity = (Entity) changed;
@@ -135,7 +136,7 @@ final class NmsServerReports {
                 new ClientboundBlockDestructionPacket(breaking.breakerId(), block, breaking.progress()), false));
     }
 
-    /** The sound a plugin plays on an entity; anything else its trackers get is seen by the eyes. */
+    /** The sound a plugin plays on an entity. Anything else its trackers get is seen by the eyes. */
     private static List<ServerReport> sentToTrackers(Entity entity, Object packet) {
         return packet instanceof ClientboundSoundEntityPacket
                 ? List.of(new ServerReport.Sent(
@@ -196,7 +197,7 @@ final class NmsServerReports {
         BlockPos middle = raid.getCenter();
         ListenerSound horn = new ListenerSound(SoundEvents.RAID_HORN.value(), RAID_HORN_DISTANCE);
         Vec3 from = Vec3.atCenterOf(position);
-        // The random of the level belongs to the game, which a recording leaves alone.
+        // The random generator of the level is not used, because this would change the game.
         long variant = ThreadLocalRandom.current().nextLong();
         return List.of(new ServerReport.Sent(
                 key(level), middle.getX(), middle.getY(), middle.getZ(),

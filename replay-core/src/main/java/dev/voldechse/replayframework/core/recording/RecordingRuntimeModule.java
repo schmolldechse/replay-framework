@@ -51,7 +51,7 @@ public final class RecordingRuntimeModule extends AbstractModule {
     protected void configure() {
         bind(PacketRegistry.class).toInstance(adapter.packetRegistry());
         bind(RecordingCoordinatorReference.class).in(Singleton.class);
-        // The runtime sets the Paper probe; without one, diagnostics hold no load data.
+        // The runtime sets the Paper probe. Without it, diagnostics contain no load data.
         OptionalBinder.newOptionalBinder(binder(), ServerProbe.class)
                 .setDefault().toInstance(ServerProbe.NONE);
     }

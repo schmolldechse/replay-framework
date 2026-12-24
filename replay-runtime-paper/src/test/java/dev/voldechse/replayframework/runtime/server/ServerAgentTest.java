@@ -9,7 +9,7 @@ import java.nio.file.Path;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
-/** The class path of these tests has no agent; the build names its jar in {@code replay.agent}. */
+/** The class path of these tests has no agent. The build names its jar in {@code replay.agent}. */
 class ServerAgentTest {
 
     private static final String VERSION = System.getProperty("replay.version");

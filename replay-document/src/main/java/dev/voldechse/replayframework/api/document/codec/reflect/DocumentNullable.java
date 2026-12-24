@@ -9,7 +9,7 @@ import java.lang.annotation.Target;
 /**
  * Lets a record component be {@code null}, for a value that may be "not set"
  * or "not measured". An absent key or a JSON {@code null} reads as
- * {@code null}; a {@code null} component is left out when writing, as every
+ * {@code null}. A {@code null} component is left out when writing, as every
  * {@code null} component is.
  *
  * <p>Prefer {@link java.util.Optional} in new types. This annotation is for

@@ -466,7 +466,7 @@
 		border-radius: var(--radius-panel) var(--radius-panel) 0 0;
 	}
 
-	/* Named for assistive technology; the page around it shows its own title. */
+	/* Named for assistive technology. The page around it shows its own title. */
 	:global([data-data-table-caption]),
 	[data-data-table-spoken] {
 		position: absolute;

@@ -24,7 +24,7 @@ import javax.crypto.spec.HKDFParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * The end-to-end encryption between a browser and this server; the viewer has
+ * The end-to-end encryption between a browser and this server. The viewer has
  * its counterpart. Frames are
  *
  * <pre>
@@ -110,9 +110,8 @@ public final class SecureChannel {
     }
 
     /**
-     * Where a session is found at the relay. It follows from the key of the
-     * link, so nobody reaches a session without its link, and the key does
-     * not follow from it.
+     * Where a session is found at the relay. It is derived from the key of the link. The key cannot
+     * be derived from it.
      *
      * @param key the key of the link
      * @return the address, 22 characters of base64url
@@ -157,7 +156,7 @@ public final class SecureChannel {
      *
      * @param message the message
      * @param maxFrameBytes largest frame the relay forwards
-     * @return the frame, to be sent in the order of the calls; empty, and
+     * @return the frame, to be sent in the order of the calls, empty, and
      *         nothing counted, when it would be larger
      */
     public Optional<byte[]> seal(String message, int maxFrameBytes) {

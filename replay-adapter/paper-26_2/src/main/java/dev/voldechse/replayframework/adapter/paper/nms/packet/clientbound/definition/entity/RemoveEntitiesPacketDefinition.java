@@ -50,7 +50,7 @@ final class RemoveEntitiesPacketDefinition extends RebuildingPacketDefinition<
     }
 
     /**
-     * Every entry targets an entity to remove; the list has no absent-ID
+     * Every entry targets an entity to remove. The list has no absent-ID
      * sentinel, so even unusual signed values are passed through identity
      * mapping. Keep entry order and duplicates as recorded.
      */

@@ -159,7 +159,7 @@
 {/if}
 
 <style>
-	/* Stacking uses `transform`; entering, leaving and swiping use `translate`.
+	/* Stacking uses `transform`. Entering, leaving and swiping use `translate`.
 	   The lower edge is the time: it runs out, stands, or moves while loading. */
 	:global([data-component="toast"]) {
 		--toast-tone: var(--ink-secondary);
@@ -310,7 +310,7 @@
 			transition: none;
 		}
 
-		/* No time line that jumps; the lines that stand stay. */
+		/* Without the moving time line. Lines that do not move stay. */
 		:global([data-component="toast"][data-timed]::after) {
 			display: none;
 		}

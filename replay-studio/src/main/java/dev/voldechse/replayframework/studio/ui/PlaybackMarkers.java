@@ -28,7 +28,7 @@ public final class PlaybackMarkers {
     }
 
     private final ReplayMetadataService metadata;
-    /** One loading of a viewer's replay; the answer belongs to it alone. */
+    /** One loading of the markers for a viewer. Later loadings do not use its answer. */
     private static final class Loading {
         private volatile List<Tick> ticks = List.of();
     }
@@ -41,7 +41,7 @@ public final class PlaybackMarkers {
 
     /**
      * Loads the markers of a replay for a viewer. A replay without markers, or one whose metadata
-     * cannot be read, has none; this never fails the playback.
+     * cannot be read, has none. This never fails the playback.
      *
      * @param viewerId the viewer
      * @param replayId the replay

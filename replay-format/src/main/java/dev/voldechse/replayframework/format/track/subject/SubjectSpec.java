@@ -25,7 +25,7 @@ public sealed interface SubjectSpec {
     /** The UUID of the subject. */
     UUID id();
 
-    /** The name a person gave the subject; empty when it has none. */
+    /** The name a person gave the subject, empty when it has none. */
     String name();
 
     /** What identifies the subject. */
@@ -54,7 +54,7 @@ public sealed interface SubjectSpec {
      *
      * @param id the entity's UUID
      * @param type the namespaced entity type, such as {@code minecraft:donkey}
-     * @param name the custom name of the entity; empty when it has none
+     * @param name the custom name of the entity, empty when it has none
      */
     record Entity(UUID id, String type, String name) implements SubjectSpec {
         public Entity {

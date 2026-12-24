@@ -18,7 +18,7 @@ export interface Form {
 	base: EditorOverview;
 	title?: string;
 	description?: string;
-	/** By key; only what the person touched. */
+	/** By key, only what the person touched. */
 	values: Record<string, ValueEdit>;
 	/** Fields that changed on the server since the person began to edit. */
 	moved: string[];
@@ -29,7 +29,7 @@ export interface Row {
 	key: string;
 	shape: Shape;
 	known: Definitions;
-	/** What the form holds; absent without a value and for text that is no JSON. */
+	/** What the form holds, absent without a value and for text that is no JSON. */
 	value?: Value;
 	/** What the server holds. */
 	stored?: Value;
@@ -101,7 +101,7 @@ export const descriptionChanged = (form: Form) => description(form) !== form.bas
 export const dirty = (form: Form) =>
 	titleChanged(form) || descriptionChanged(form) || rows(form).some((entry) => entry.changed);
 
-/** What to propose; undefined while nothing changed or something is wrong. */
+/** What to propose. Undefined while nothing changed or something is wrong. */
 export function draft(form: Form): Draft | undefined {
 	const entries = rows(form);
 	if (!dirty(form) || titleProblem(form) || entries.some((entry) => entry.problems.length)) return undefined;
@@ -183,7 +183,7 @@ export function take(form: Form, revision: HistoryRevision): Form {
 	return settle({ ...form, title: revision.title, description: revision.description, values });
 }
 
-/** Forgets edits that say what the server holds anyway. */
+/** Removes edits that are equal to the value of the server. */
 function settle(form: Form): Form {
 	const values = Object.fromEntries(
 		rows(form)

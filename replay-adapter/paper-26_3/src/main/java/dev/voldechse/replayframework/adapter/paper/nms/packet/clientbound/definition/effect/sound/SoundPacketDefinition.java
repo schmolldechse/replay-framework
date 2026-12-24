@@ -82,7 +82,7 @@ final class SoundPacketDefinition extends ClientboundPacketDefinition<NmsReplayP
 
     private static ClientboundSoundPacket rebuild(Value value, SoundEvent sound, Vec3 place) {
         // The native getters divide raw Int coordinates by 8.0F, which loses low bits at large
-        // positions. Convert the preserved Int values through double; division and multiplication
+        // positions. Convert the preserved Int values through double. Division and multiplication
         // by eight are exact in binary floating point, so the native constructor restores them.
         return new ClientboundSoundPacket(
                 Holder.direct(sound),
@@ -169,7 +169,7 @@ final class SoundPacketDefinition extends ClientboundPacketDefinition<NmsReplayP
         }
     }
 
-    /** The server hands it to a path the hook watches; the hook is the source. */
+    /** The server hands it to a path the hook watches. The hook is the source. */
     @Override
     public RecipientCopies recipientCopies() {
         return RecipientCopies.sentByServer();

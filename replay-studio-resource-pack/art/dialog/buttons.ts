@@ -1,4 +1,4 @@
-// Labels of the client's dialog buttons; the image lies behind the button's text.
+// Labels of the client's dialog buttons. The image lies behind the button's text.
 import { palette as c } from "../kit/palette.ts";
 import { icon } from "../kit/icons.ts";
 import { box } from "../kit/shapes.ts";

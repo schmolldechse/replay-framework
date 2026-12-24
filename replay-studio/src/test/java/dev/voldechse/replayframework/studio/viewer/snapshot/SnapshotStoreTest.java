@@ -207,7 +207,7 @@ class SnapshotStoreTest {
         return facet.codec().decode(snapshot.facet(facet.id()).orElseThrow());
     }
 
-    /** Keeps the item text; the store test never needs real items. */
+    /** Keeps the item text. The store test never needs real items. */
     private static final ItemCodec TEXT_ITEMS = new ItemCodec() {
         @Override
         public String encode(ItemStack item) {

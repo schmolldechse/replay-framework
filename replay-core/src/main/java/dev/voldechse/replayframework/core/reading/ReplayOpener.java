@@ -19,10 +19,9 @@ import java.util.WeakHashMap;
 import java.util.stream.Collectors;
 
 /**
- * The one way to open a replay for reading. Opening blocks.
+ * Opens replays for reading. Opening blocks.
  *
- * <p>It remembers what it opened only as long as somebody uses it, to end the
- * reading of a replay that is deleted. Nobody has to give a replay back.</p>
+ * <p>It keeps weak references to open replays, so that reading ends when a replay is deleted. </p>
  */
 public final class ReplayOpener implements LocalReplayData {
 
@@ -69,7 +68,7 @@ public final class ReplayOpener implements LocalReplayData {
         return new StoredReplay(artifacts.openVerified(replayId), tracks);
     }
 
-    /** The replays somebody still reads. */
+    /** The replays that are still in use. */
     @Override
     public Collection<ReplayId> replays() {
         return contents().stream().map(ReplayContent::id).collect(Collectors.toSet());

@@ -23,7 +23,7 @@ import net.kyori.adventure.translation.GlobalTranslator;
  */
 public final class StudioTranslations implements AutoCloseable {
 
-    /** The languages with a bundle; the first one is the fallback. */
+    /** The languages with a bundle. The first one is the fallback. */
     public static final List<Locale> LANGUAGES = List.of(Locale.ENGLISH, Locale.GERMAN);
 
     private final MiniMessageTranslationStore store;

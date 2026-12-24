@@ -21,13 +21,13 @@ import org.bukkit.potion.PotionEffectType;
 
 /**
  * The facets of a player's state that the Studio viewer changes, one per area.
- * Each stores a record; its components are the keys in the snapshot file.
+ * Each stores a record. Its components are the keys in the snapshot file.
  * Restore order matters: the location comes first, the game mode before the
  * movement (switching to survival turns flight off).
  */
 final class StandardFacets {
 
-    /** Prefix of the viewer worlds; a location in one of them is never restored. */
+    /** Prefix of the viewer worlds. A location in one of them is never restored. */
     static final String VIEWER_WORLD_PREFIX = "replay-viewer-";
 
     private StandardFacets() {
@@ -114,7 +114,7 @@ final class StandardFacets {
     static final class InventoryFacet implements SnapshotFacet<InventoryFacet.Contents> {
 
         /**
-         * Items as text of the {@link ItemCodec}; an empty slot is empty.
+         * Items as text of the {@link ItemCodec}. An empty slot is empty.
          *
          * @param slots every slot in the order of the inventory's contents
          * @param heldSlot the selected hotbar slot

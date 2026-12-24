@@ -12,10 +12,9 @@ public interface ViewerStream {
     void activateReplayIsolation();
 
     /**
-     * Hands frames to the viewer as the playback reaches them and moves the
-     * viewer's scene on by them. The scene and {@code through} change
-     * together; every frame up to {@code through.positionNanos()} was handed
-     * over after the call.
+     * Hands frames to the viewer when the playback reaches them and applies them to the viewer's
+     * scene. The scene and {@code through} change together. Every frame up to {@code
+     * through.positionNanos()} was handed over after the call.
      *
      * @param frames ordered frames from the matching adapter format
      * @param mode live playback or state reconstruction
@@ -28,7 +27,7 @@ public interface ViewerStream {
     /**
      * Replaces the viewer's view: clears it with adapter-valid clientbound
      * packets and hands the frames that rebuild it. Until the call returns,
-     * {@link #shownPosition()} still describes the old view; afterwards it
+     * {@link #shownPosition()} still describes the old view. Afterwards it
      * describes the new one.
      *
      * @param frames ordered checkpoint and delta frames
@@ -44,7 +43,7 @@ public interface ViewerStream {
     ShownScene shown();
 
     /**
-     * How far the viewer was served; cheap to read.
+     * The position up to which the viewer has received frames.
      *
      * @return the position now
      */
@@ -56,15 +55,15 @@ public interface ViewerStream {
      * is left on its way to the client is bounded by the connection's
      * write buffer.
      *
-     * @return completes when the viewer's output is idle; fails when the
+     * @return completes when the viewer's output is idle, fails when the
      *         queued packets were discarded or the connection closed
      */
     CompletionStage<Void> awaitOutboundIdle();
 
     /**
      * Discards replay packets that were queued before a superseding seek.
-     * Only packets the connection has not accepted yet wait in the queue;
-     * those it accepted are not discarded.
+     * Only packets the connection has not accepted yet wait in the queue.
+     * Those it accepted are not discarded.
      */
     void discardQueuedReplayPackets();
 

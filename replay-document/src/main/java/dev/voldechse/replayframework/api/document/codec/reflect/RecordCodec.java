@@ -41,15 +41,15 @@ import java.util.UUID;
  * enums, Adventure keys, {@link Document}, {@link ArrayNode}, {@link Node},
  * nested records, and {@link Optional}, {@link List}, {@link Set} and
  * {@link Map} of these. Map keys are strings, UUIDs or enums. Other types
- * need a codec through {@link Builder#codec(Class, Codec)}; an unsupported
+ * need a codec through {@link Builder#codec(Class, Codec)}. An unsupported
  * type fails when the codec is created, not when it is used.</p>
  *
  * <h2>Absent values</h2>
  * <p>An absent or null key reads as an empty {@code Optional}, list, set or
  * map, and a component annotated {@link DocumentNullable} reads as
- * {@code null}; every other component is required. Writing leaves out empty
+ * {@code null}. Every other component is required. Writing leaves out empty
  * {@code Optional}s and {@code null} components. A component annotated with
- * {@link DocumentName} uses that key; {@link DocumentIgnore} leaves it out.</p>
+ * {@link DocumentName} uses that key. {@link DocumentIgnore} leaves it out.</p>
  *
  * <h2>Unknown keys</h2>
  * <p>Ignored by default, so newer files still load. {@link #strict()} rejects

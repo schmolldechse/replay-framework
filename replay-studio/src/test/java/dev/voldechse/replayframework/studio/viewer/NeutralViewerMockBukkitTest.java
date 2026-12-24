@@ -44,7 +44,7 @@ class NeutralViewerMockBukkitTest {
         });
     }
 
-    /** Uses PluginMock's direct fixture constructor; no generated plugin subclass is needed. */
+    /** Uses PluginMock's direct fixture constructor. No generated plugin subclass is needed. */
     @SuppressWarnings("deprecation")
     private static final class ListenerPlugin extends org.mockbukkit.mockbukkit.plugin.PluginMock {
         ListenerPlugin(ServerMock server) throws java.io.IOException {

@@ -8,10 +8,9 @@ import java.util.Enumeration;
 /**
  * Loads one version's adapter from its directory in the plugin jar.
  *
- * <p>The adapters of all versions have the same class names, so they must not
- * meet in the plugin's class loader: there they lie under a directory no
- * class name leads to. The jar stays the plugin loader's; this one opens
- * nothing that would have to be closed.</p>
+ * <p>The adapters of all versions have the same class names, so the plugin's class loader must not
+ * find them. They are in a directory that no class name matches. The jar belongs to the plugin's
+ * class loader, so this loader has nothing to close.</p>
  */
 final class AdapterClassLoader extends ClassLoader {
 

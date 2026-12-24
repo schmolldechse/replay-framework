@@ -91,7 +91,7 @@ export class SecureChannel {
 			: new SecureChannel(toBrowser, toServer, maxMessageBytes);
 	}
 
-	/** Encrypts the next message; frames must be sent in the order of the calls. */
+	/** Encrypts the next message. Frames must be sent in the order of the calls. */
 	async seal(message: string): Promise<Uint8Array<ArrayBuffer>> {
 		const sequence = this.#sent++;
 		const compressed = await gzip(new TextEncoder().encode(message));
@@ -106,7 +106,7 @@ export class SecureChannel {
 		return frame;
 	}
 
-	/** Decrypts the next message; frames must be given in the order they arrived. */
+	/** Decrypts the next message. Frames must be given in the order they arrived. */
 	async open(frame: Uint8Array<ArrayBuffer>): Promise<string> {
 		checkHeader(frame, FrameType.sealed);
 		const sequence = this.#received++;

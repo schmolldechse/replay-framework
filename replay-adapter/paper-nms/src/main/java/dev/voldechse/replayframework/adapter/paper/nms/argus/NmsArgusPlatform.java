@@ -50,7 +50,7 @@ import org.spigotmc.SpigotWorldConfig;
 /** Paper implementation of everything Argus needs from the server. */
 public final class NmsArgusPlatform implements ArgusPlatform {
 
-    /** Entities below the void damage height or above every build limit are not worth a recording. */
+    /** Entities below the void damage height or above every build limit are not recorded. */
     private static final double LOWEST_ENTITY_Y = -2048.0D;
     private static final double HIGHEST_ENTITY_Y = 2048.0D;
 

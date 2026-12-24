@@ -43,7 +43,7 @@ export function ticks(scale: Scale): number[] {
 	return Array.from({ length: count + 1 }, (_, index) => Number((min + index * step).toFixed(decimals(step))));
 }
 
-/** Where a key takes a value; `undefined` for any other key. */
+/** Where a key takes a value. `undefined` for any other key. */
 export function keyValue(key: string, value: number, scale: Scale, rtl: boolean): number | undefined {
 	if (key === "Home") return snap(scale.min, scale);
 	if (key === "End") return snap(scale.max, scale);

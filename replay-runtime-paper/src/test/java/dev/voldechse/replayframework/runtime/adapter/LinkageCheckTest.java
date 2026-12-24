@@ -86,7 +86,7 @@ class LinkageCheckTest {
         }
     }
 
-    /** The class file under another name of the same length or not; only the constant pool knows it. */
+    /** The class file with another name in its constant pool. */
     private static byte[] classFile(Class<?> type, String from, String to) throws IOException {
         var source = java.lang.classfile.ClassFile.of();
         return source.transformClass(source.parse(bytes(type)),
@@ -94,7 +94,7 @@ class LinkageCheckTest {
                 java.lang.classfile.ClassTransform.ACCEPT_ALL);
     }
 
-    /** Sees the test's classes, except the replaced ones; empty bytes stand for a class that is gone. */
+    /** Sees the test's classes, except the replaced ones. Empty bytes mean that the class is missing. */
     private static final class Replacing extends ClassLoader {
         private final Map<String, byte[]> replaced;
 

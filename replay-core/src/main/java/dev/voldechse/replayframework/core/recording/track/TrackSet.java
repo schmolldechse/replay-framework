@@ -23,7 +23,7 @@ import java.util.Objects;
 /**
  * The tracks of one recording by key, in order of their IDs, and the
  * checkpoint barriers they share. Every track has one seek point per
- * barrier, including the barriers written before it was created; it has a
+ * barrier, including the barriers written before it was created. It has a
  * checkpoint file only where it had content.
  *
  * <p>Owned by the appender's writer thread.</p>
@@ -44,7 +44,7 @@ public final class TrackSet {
         this.dimensions = Objects.requireNonNull(dimensions, "dimensions");
     }
 
-    /** The writer of a target's track; the track is created when the first thing for it arrives. */
+    /** The writer of a target's track. The track is created when the first thing for it arrives. */
     public TrackWriter track(TrackTarget target) throws IOException {
         TrackWriter existing = tracks.get(target.key());
         if (existing != null) {
@@ -76,7 +76,7 @@ public final class TrackSet {
 
     /**
      * Writes one checkpoint barrier. Each track gets the state contributed for
-     * it and the frames its stream held in the barrier's window; every other
+     * it and the frames its stream held in the barrier's window. Every other
      * track gets a seek point without a checkpoint. A contribution without
      * content creates no track.
      *

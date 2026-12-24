@@ -18,7 +18,7 @@ public final class StudioArguments {
 
     /**
      * An ID: a player sees its start, reads all of it on hover and copies it
-     * with a click; anyone else gets all of it.
+     * with a click. Anyone else gets all of it.
      *
      * @param name the argument's name in the bundle
      * @param sender who reads it

@@ -32,7 +32,7 @@ public final class NmsSubjectStates {
     /**
      * Looks at the subjects of a level inside the areas, for Argus: its
      * players, and the entities whose state no client receives without
-     * opening them. Finding an entity is cheap; its state is only looked at
+     * opening them. Finding an entity is cheap. Its state is only looked at
      * when it may have changed.
      *
      * @param changed whether the server changed an object, such as an inventory
@@ -54,7 +54,7 @@ public final class NmsSubjectStates {
         return samples;
     }
 
-    /** The complete state of a subject for a checkpoint; empty when it is not loaded or has no state. */
+    /** The complete state of a subject for a checkpoint, empty when it is not loaded or has no state. */
     public static Optional<CheckpointSnapshot.Subject> snapshot(MinecraftServer server, TrackSubject subject) {
         return find(server, subject).flatMap(entity -> {
             List<Object> packets = NmsStateAspects.ALL.snapshot(entity);

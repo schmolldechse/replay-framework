@@ -190,7 +190,7 @@ final class RemoveEntitiesPacketDefinitionTest {
     @Test
     void nativeDecoderRejectsANegativeListCount() {
         // Paper 26.3 decodes the IDs with a list codec that rejects a negative
-        // count; 26.2 read it as an empty list.
+        // count. 26.2 read it as an empty list.
         ProtocolInfo<?> protocol = protocol();
         ByteBuf input = Unpooled.buffer();
         try {

@@ -46,7 +46,7 @@ final class SetBorderLerpSizePacketDefinition extends RebuildingPacketDefinition
 
     @Override
     protected ClientboundSetBorderLerpSizePacket rebuild(Value value) {
-        // Paper exposes only a WorldBorder constructor; decode this packet's
+        // Paper exposes only a WorldBorder constructor. Decode this packet's
         // exact native fields rather than sourcing unrelated live border state.
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {

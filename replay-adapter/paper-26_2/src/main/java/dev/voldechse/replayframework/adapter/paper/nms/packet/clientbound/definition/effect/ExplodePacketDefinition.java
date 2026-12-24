@@ -31,7 +31,7 @@ import net.minecraft.world.phys.Vec3;
  * them as native version-bound values. Remove the optional player knockback
  * so a recorded player's impulse never moves the observer. Vanilla vibration
  * particle destinations are the only built-in nested effect here that can
- * carry an entity ID; map those destinations into the playback identity space.
+ * carry an entity ID. Map those destinations into the playback identity space.
  * Custom registry particle payloads remain opaque.</p>
  */
 final class ExplodePacketDefinition extends RebuildingPacketDefinition<
@@ -179,7 +179,7 @@ final class ExplodePacketDefinition extends RebuildingPacketDefinition<
         }
     }
 
-    /** The hook takes it where the server sends it; a player's copy is their view. */
+    /** The hook takes it where the server sends it. A player's copy is their view. */
     @Override
     public RecipientCopies recipientCopies() {
         return RecipientCopies.sentByServer();

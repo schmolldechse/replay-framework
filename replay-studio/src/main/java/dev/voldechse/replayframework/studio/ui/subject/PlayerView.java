@@ -14,7 +14,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 
 /**
  * A player, laid out like inventory viewers do: row 1 holds the helmet,
- * chestplate, leggings, boots and the off hand, then an info item; the
+ * chestplate, leggings, boots and the off hand, then an info item. The
  * inventory fills rows 2 to 4, the hotbar row 5, and row 6 marks the selected
  * hotbar slot. The main hand is that slot, so it has none of its own.
  */
@@ -51,7 +51,7 @@ final class PlayerView implements SubjectView {
         return slots;
     }
 
-    /** Stands in for a slot a player wears nothing in; the pack gives it a picture. */
+    /** Stands in for a slot a player wears nothing in. The pack gives it a picture. */
     static ItemStack placeholder(Locale locale, EquipmentSlot slot) {
         String name = switch (slot) {
             case HEAD -> "helmet";

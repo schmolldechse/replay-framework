@@ -26,7 +26,7 @@
 	const AROUND = 15;
 
 	const open = getReportContext();
-	// A drag on a touch screen scrolls the page; there the bursts do the zooming.
+	// A drag on a touch screen scrolls the page. There the bursts are used for zooming.
 	const touch = new MediaQuery("(pointer: coarse)");
 
 	let metric = $state<TimelineMetric>("frames");
@@ -109,7 +109,7 @@
 					zoomOnBrush: false,
 					onBrushEnd: ({ brush }: { brush: { x: unknown[]; reset: () => void } }) => {
 						const [from, to] = brush.x;
-						// The zoom is the page's; the selection is done once it is taken.
+						// The page owns the zoom. The selection is cleared after it was used.
 						brush.reset();
 						if (typeof from !== "number" || typeof to !== "number" || to <= from) return;
 						chosen = undefined;

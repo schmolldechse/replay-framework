@@ -1,6 +1,6 @@
 // What the server says a value looks like, and what follows from it: the
-// inputs, a first value and what is wrong with one. The server's codec stays
-// the judge; what is checked here only spares a round trip.
+// inputs, a first value and what is wrong with one. The codec of the server decides. The checks
+// here only avoid a round trip.
 import type { ObjectShape, UnionShape, ValueShape } from "../generated/editor";
 import { Num, NUMBER, type Path, same, type Value } from "./value";
 
@@ -55,7 +55,7 @@ export function typeName(shape: Shape): string {
 	}
 }
 
-/** The properties of a union's variant; none when the variant is not known. */
+/** The properties of a union's variant, none when the variant is not known. */
 function variantOf(shape: UnionShape, value: Value, known: Definitions) {
 	const name = value instanceof Map ? value.get(shape.discriminator) : undefined;
 	const found = shape.variants.find((variant) => variant.name === name);

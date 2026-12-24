@@ -64,7 +64,7 @@ public final class ResolvedRecordingScope {
     /**
      * Applies the capture policy without any external calls. What belongs to
      * the scope was decided by the watch that delivered the packet. Connection-control
-     * and unsupported packets never become recording data; replayable packets
+     * and unsupported packets never become recording data. Replayable packets
      * are filtered by the configured category policy.
      */
     boolean accepts(CaptureEvent packet) {

@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 590" width="1200" height="590" role="img" aria-labelledby="t d">
+<title id="t">Observers over an arena</title>
+<desc id="d">An arena of 160 by 96 blocks seen from above. Twelve observers stand in a grid of four by three cells of 40 by 32 blocks. Each sees entities up to 32 blocks away. A player walks from the cell of observer B to the cell of observer C. For a part of the way both see the player. The recording contains one continuous track of the player.</desc>
+<style>text{font-family:'Source Sans 3','Segoe UI',system-ui,-apple-system,Helvetica,Arial,sans-serif;font-size:18px;fill:#f0efec}.m{font-family:'IBM Plex Mono',ui-monospace,Consolas,Menlo,monospace}.s{fill:#c3c2b7}.q{fill:#98968f}.b{font-weight:600}</style>
+<rect width="1200" height="590" rx="10" fill="#0e0e10"/>
+<text x="60" y="54" class="b" style="font-size:19px;">Arena of 160 x 96 blocks from above</text>
+<rect x="60" y="78" width="672" height="403.2" fill="#1d2a1d" stroke="#40543f" stroke-width="1"/>
+<path d="M228.0 78v403.20000000000005" fill="none" stroke="#40543f" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M396.0 78v403.20000000000005" fill="none" stroke="#40543f" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M564.0 78v403.20000000000005" fill="none" stroke="#40543f" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M60 212.4h672.0" fill="none" stroke="#40543f" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M60 346.8h672.0" fill="none" stroke="#40543f" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="312" cy="279.6" r="134.4" fill="#3987e522" stroke="#3987e5" stroke-width="2" stroke-dasharray="6 6"/>
+<circle cx="480" cy="279.6" r="134.4" fill="#d9592622" stroke="#d95926" stroke-width="2" stroke-dasharray="6 6"/>
+<path d="M131.0 145.2Q144.0 134.2 157.0 145.2Q144.0 156.2 131.0 145.2Z" fill="#0e0e10" stroke="#c3c2b7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="144" cy="145.2" r="4" fill="#c3c2b7"/>
+<path d="M299.0 145.2Q312.0 134.2 325.0 145.2Q312.0 156.2 299.0 145.2Z" fill="#0e0e10" stroke="#c3c2b7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="312" cy="145.2" r="4" fill="#c3c2b7"/>
+<path d="M467.0 145.2Q480.0 134.2 493.0 145.2Q480.0 156.2 467.0 145.2Z" fill="#0e0e10" stroke="#c3c2b7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="480" cy="145.2" r="4" fill="#c3c2b7"/>
+<path d="M635.0 145.2Q648.0 134.2 661.0 145.2Q648.0 156.2 635.0 145.2Z" fill="#0e0e10" stroke="#c3c2b7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="648" cy="145.2" r="4" fill="#c3c2b7"/>
+<path d="M131.0 279.6Q144.0 268.6 157.0 279.6Q144.0 290.6 131.0 279.6Z" fill="#0e0e10" stroke="#c3c2b7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="144" cy="279.6" r="4" fill="#c3c2b7"/>
+<path d="M299.0 279.6Q312.0 268.6 325.0 279.6Q312.0 290.6 299.0 279.6Z" fill="#0e0e10" stroke="#3987e5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="312" cy="279.6" r="4" fill="#3987e5"/>
+<path d="M467.0 279.6Q480.0 268.6 493.0 279.6Q480.0 290.6 467.0 279.6Z" fill="#0e0e10" stroke="#d95926" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="480" cy="279.6" r="4" fill="#d95926"/>
+<path d="M635.0 279.6Q648.0 268.6 661.0 279.6Q648.0 290.6 635.0 279.6Z" fill="#0e0e10" stroke="#c3c2b7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="648" cy="279.6" r="4" fill="#c3c2b7"/>
+<path d="M131.0 414.0Q144.0 403.0 157.0 414.0Q144.0 425.0 131.0 414.0Z" fill="#0e0e10" stroke="#c3c2b7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="144" cy="414" r="4" fill="#c3c2b7"/>
+<path d="M299.0 414.0Q312.0 403.0 325.0 414.0Q312.0 425.0 299.0 414.0Z" fill="#0e0e10" stroke="#c3c2b7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="312" cy="414" r="4" fill="#c3c2b7"/>
+<path d="M467.0 414.0Q480.0 403.0 493.0 414.0Q480.0 425.0 467.0 414.0Z" fill="#0e0e10" stroke="#c3c2b7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="480" cy="414" r="4" fill="#c3c2b7"/>
+<path d="M635.0 414.0Q648.0 403.0 661.0 414.0Q648.0 425.0 635.0 414.0Z" fill="#0e0e10" stroke="#c3c2b7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="648" cy="414" r="4" fill="#c3c2b7"/>
+<text x="312" y="259.6" class="b" text-anchor="middle" style="font-size:18px;">B</text>
+<text x="480" y="259.6" class="b" text-anchor="middle" style="font-size:18px;">C</text>
+<path d="M266.0 317.6H526.0" fill="none" stroke="#f0efec" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 8"/>
+<circle cx="266" cy="317.6" r="7" fill="#f0efec"/>
+<circle cx="526" cy="317.6" r="7" fill="none" stroke="#f0efec" stroke-width="2.5"/>
+<path d="M312 339.6L312 412" fill="none" stroke="#3987e5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="312.0,412.0 316.8,402.1 307.2,402.1" fill="#3987e5"/>
+<text x="320" y="371.6" style="font-size:16px;">32 blocks</text>
+<path d="M60 499.20000000000005h168.0M60 493.20000000000005v12M228.0 493.20000000000005v12" fill="none" stroke="#c3c2b7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="144" y="525.2" class="s" text-anchor="middle" style="font-size:16px;">40 blocks</text>
+<text x="800" y="54" class="b" style="font-size:19px;">What is recorded of the player</text>
+<text x="800" y="110" style="font-size:17px;">Observer B sees the player</text>
+<rect x="800" y="124" width="360" height="18" rx="4" fill="#18181b"/>
+<rect x="800" y="124" width="242.192" height="18" rx="4" fill="#3987e5"/>
+<text x="800" y="190" style="font-size:17px;">Observer C sees the player</text>
+<rect x="800" y="204" width="360" height="18" rx="4" fill="#18181b"/>
+<rect x="917.808" y="204" width="242.192" height="18" rx="4" fill="#d95926"/>
+<text x="800" y="290" style="font-size:17px;">The recording</text>
+<rect x="800" y="304" width="360" height="18" rx="4" fill="#18181b"/>
+<rect x="800" y="304" width="360" height="18" rx="4" fill="#f0efec"/>
+<path d="M917.8 124V172M917.8 204V270M917.8 304V322" fill="none" stroke="#6b6a64" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/>
+<path d="M1042.2 124V172M1042.2 204V270M1042.2 304V322" fill="none" stroke="#6b6a64" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/>
+<text x="800" y="364" class="s">Appears once when B sees the player,</text>
+<text x="800" y="389" class="s">disappears once when C loses them.</text>
+<text x="800" y="414" class="s">In between, both receive the same</text>
+<text x="800" y="439" class="s">movements. Each is stored one time.</text>
+<text x="800" y="494" class="q" style="font-size:16px;">Twelve observers are enough here. They also</text>
+<text x="800" y="518" class="q" style="font-size:16px;">load two to three chunks around the arena.</text>
+</svg>

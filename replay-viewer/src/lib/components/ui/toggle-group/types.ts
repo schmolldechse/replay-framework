@@ -13,7 +13,7 @@ type AccessibleName =
 type SelectionProps =
 	| {
 			type: "single";
-			/** The pressed item; `undefined` while there is none. */
+			/** The pressed item. `undefined` while there is none. */
 			value?: string;
 			onValueChange?: (value: string | undefined) => void;
 	  }
@@ -33,7 +33,7 @@ interface RootSharedProps extends Omit<
 	orientation?: ToggleGroupOrientation;
 	/** The arrow keys continue at the other end. */
 	loop?: boolean;
-	/** One tab stop for the group; arrow keys move inside it. */
+	/** One tab stop for the group. Arrow keys move inside it. */
 	rovingFocus?: boolean;
 	semanticRole?: ToggleGroupSemanticRole;
 	size?: ToggleGroupSize;
@@ -54,7 +54,7 @@ interface ItemSharedProps extends Omit<
 	HTMLButtonAttributes,
 	"aria-pressed" | "children" | "class" | "disabled" | "tabindex" | "value"
 > {
-	/** Identifies the item in the group's value; unique within the group. */
+	/** Identifies the item in the group's value. Unique within the group. */
 	value: string;
 	disabled?: boolean;
 	class?: ClassValue;

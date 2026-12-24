@@ -160,7 +160,7 @@ public final class ReplayArtifactReader {
      *
      * @param prefix file name prefix
      * @param suffix file name suffix
-     * @return the new file; the caller deletes it
+     * @return the new file, the caller deletes it
      * @throws IOException if the file cannot be created
      */
     public Path createWorkFile(String prefix, String suffix) throws IOException {
@@ -220,7 +220,7 @@ public final class ReplayArtifactReader {
         return stored(replayId, () -> storage.fetch(replayId, key, Optional.empty(), target));
     }
 
-    /** Runs a storage operation and types its failure; a corrupt artifact stays what it is. */
+    /** Runs a storage operation and types its failure. The exception for a corrupt artifact is not changed. */
     private <T> T stored(ReplayId replayId, ReplayDiagnostics.StorageWork<T> work) throws IOException {
         try {
             return diagnostics.measureStorage(0L, work);

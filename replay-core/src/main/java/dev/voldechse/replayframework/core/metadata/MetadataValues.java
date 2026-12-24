@@ -9,10 +9,9 @@ import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import java.util.Objects;
 
 /**
- * Converts metadata values between their key's {@link Codec} and the
- * document nodes that persistence, queries and the relay use. The one place
- * where a key's codec is applied, so the service, the editor and the query
- * compiler encode alike.
+ * Converts metadata values between their key's {@link Codec} and the document nodes that
+ * persistence, queries and the relay use. Applies the codec of a key. The service, the editor and
+ * the query compiler all use it and encode values the same way.
  */
 public final class MetadataValues {
 
@@ -50,7 +49,7 @@ public final class MetadataValues {
      * @param key the metadata key
      * @param node the stored node
      * @return the value, never {@code null}
-     * @throws IllegalArgumentException when the node does not fit the key; the message names the path
+     * @throws IllegalArgumentException when the node does not fit the key, the message names the path
      */
     public static Object decode(ReplayMetadataKey<?> key, Node node) {
         Objects.requireNonNull(node, "metadata value node");

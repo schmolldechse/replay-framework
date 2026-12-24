@@ -39,7 +39,7 @@ public abstract class StateTracks<T extends TrackSpec, Q> {
                 .forEach(track -> tracks.put(track.key(), new Kept(track)));
     }
 
-    /** Where the state at a position begins; empty when the track has none there. */
+    /** Where the state at a position begins, empty when the track has none there. */
     protected abstract OptionalLong since(T track, long positionNanos);
 
     /** The state that frames describe. */
@@ -48,7 +48,7 @@ public abstract class StateTracks<T extends TrackSpec, Q> {
     /**
      * Answers a question. Blocks while the track is read.
      *
-     * @return the state; empty when the replay has no such track or no state there
+     * @return the state, empty when the replay has no such track or no state there
      */
     protected final Optional<SubjectState> state(TrackKey key, Q asked, Duration position) throws IOException {
         Objects.requireNonNull(asked, "asked");

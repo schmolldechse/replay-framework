@@ -36,7 +36,7 @@ final class Glyphs {
     static final int FORWARD = 0xE100;
     /** Spaces of 2^bit units back, bits 0 to 9. */
     static final int BACK = 0xE120;
-    /** The first code point of the images; each tile takes the next. */
+    /** The first code point of the images. Each tile takes the next. */
     static final int FIRST_IMAGE = 0xE200;
 
     private Glyphs() {

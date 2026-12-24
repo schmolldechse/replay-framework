@@ -68,7 +68,7 @@ final class MoveEntityPosPacketDefinition extends RebuildingPacketDefinition<
 
     record Value(int entityId, VecDelta delta, boolean onGround) {
         // Paper 26.3 carries a linear or a stepped delta in 1/4096-block units.
-        // The immutable native delta is kept as recorded; converting it to
+        // The immutable native delta is kept as recorded. Converting it to
         // floating point and back can change a movement update.
         Value {
             Objects.requireNonNull(delta, "delta");

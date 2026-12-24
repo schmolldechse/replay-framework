@@ -17,7 +17,7 @@ public final class Strip {
         this.layouts = layouts;
     }
 
-    /** Moves the cursor; a negative width moves it back. */
+    /** Moves the cursor. A negative width moves it back. */
     public Component space(int width) {
         return Glyphs.of(layouts.font(), Glyphs.space(width));
     }

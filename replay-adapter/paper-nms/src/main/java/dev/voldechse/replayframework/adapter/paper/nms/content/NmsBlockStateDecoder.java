@@ -88,7 +88,7 @@ final class NmsBlockStateDecoder {
                 .build());
     }
 
-    /** The block of a frame; empty when there is none or it is gone. */
+    /** The block of a frame, empty when there is none or it is gone. */
     private static Optional<Block> block(RawPacketFrame frame, Function<RawPacketFrame, Object> decoder) {
         if (frame == null || !(decoder.apply(frame) instanceof ClientboundBlockEntityDataPacket data)) {
             return Optional.empty();

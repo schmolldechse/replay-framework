@@ -10,8 +10,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  * NMS-free creation boundary of one adapter.
  *
  * <p>An adapter belongs to a Minecraft version and its hotfixes, such as
- * 26.3 and every 26.3.x. The runtime loads the one of the running server;
- * whether it fits a hotfix is checked against the server itself.</p>
+ * 26.3 and every 26.3.x. The runtime loads the one of the running server.
+ * Whether it fits a hotfix is checked against the server itself.</p>
  */
 public interface PaperAdapterProvider {
 

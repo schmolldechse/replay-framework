@@ -45,7 +45,7 @@ final class TakeItemEntityPacketDefinition extends RebuildingPacketDefinition<
                 value.itemEntityId(), value.collectorEntityId(), value.amount());
     }
 
-    /** Both leading fields are entity references; amount is the original pickup stack count. */
+    /** Both leading fields are entity references. Amount is the original pickup stack count. */
     record Value(int itemEntityId, int collectorEntityId, int amount) {}
 
     @Override

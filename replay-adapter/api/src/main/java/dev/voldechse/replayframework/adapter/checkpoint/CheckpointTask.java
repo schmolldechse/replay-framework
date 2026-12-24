@@ -36,7 +36,7 @@ public sealed interface CheckpointTask {
     /**
      * The state of the subjects the recording keeps.
      *
-     * @param kept asked at the opening point, on the server thread; the
+     * @param kept asked at the opening point, on the server thread, the
      *             checkpoint holds the state of exactly these
      */
     record Subjects(Supplier<Set<TrackSubject>> kept) implements CheckpointTask {

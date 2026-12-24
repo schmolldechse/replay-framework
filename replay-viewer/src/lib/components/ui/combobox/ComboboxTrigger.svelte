@@ -28,7 +28,7 @@
 		"aria-label": "Show options",
 		...restProps,
 		type: "button" as const,
-		// The input is the tab stop; the arrow keys open from there.
+		// The input is the tab stop. The arrow keys open from there.
 		tabindex: -1,
 		class: className,
 		disabled: combobox.disabled || combobox.readonly,

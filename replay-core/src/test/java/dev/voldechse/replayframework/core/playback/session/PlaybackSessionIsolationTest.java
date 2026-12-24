@@ -164,7 +164,7 @@ final class PlaybackSessionIsolationTest {
         assertEquals(1, secondViewer.closes);
     }
 
-    /** A session over a timeline that was prepared; its replay has one track and nobody to ask about. */
+    /** A session over a timeline that was prepared. Its replay has one track and nobody to ask about. */
     private static DefaultPlaybackSession session(TestData data, TestViewer viewer) {
         PlaybackTimeline timeline = TestTimelines.timeline(
                 data, viewer, new TestOwner(), System::nanoTime, TestTimelines.SILENT);

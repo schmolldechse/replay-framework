@@ -19,7 +19,7 @@ public interface PlaybackData extends AutoCloseable {
     void move(long positionNanos, PlaybackSpeed speed);
 
     /**
-     * Whether every frame from a time on and before another is in memory; what
+     * Whether every frame from a time on and before another is in memory. What
      * is missing is loaded next.
      *
      * @throws java.util.concurrent.CompletionException when something in between cannot be read
@@ -53,9 +53,9 @@ public interface PlaybackData extends AutoCloseable {
     /**
      * What was read elsewhere.
      *
-     * @param checkpoint what restores the scene at the barrier; empty when only frames were asked for
+     * @param checkpoint what restores the scene at the barrier, empty when only frames were asked for
      * @param frames the frames after it, in capture order
-     * @param keep takes what had to be loaded into memory; run by the thread of the playback
+     * @param keep takes what had to be loaded into memory, run by the thread of the playback
      */
     record Excerpt(List<RawPacketFrame> checkpoint, List<RawPacketFrame> frames, Runnable keep) {
 

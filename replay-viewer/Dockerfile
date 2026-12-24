@@ -7,7 +7,7 @@ ARG BUN_VERSION=1.5
 # What it builds runs on every platform, so it is built on the one at hand.
 FROM --platform=$BUILDPLATFORM oven/bun:${BUN_VERSION} AS build
 WORKDIR /app
-COPY package.json bun.lock bunfig.toml ./
+COPY package.json bun.lock ./
 RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile
 COPY . .
 RUN bun run build

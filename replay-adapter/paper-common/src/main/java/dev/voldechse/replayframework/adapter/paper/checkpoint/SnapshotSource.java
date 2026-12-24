@@ -11,7 +11,7 @@ public interface SnapshotSource {
 
     /**
      * @param request the requested per-track contributions
-     * @return the detached state; the stage may complete on any thread
+     * @return the detached state, the stage may complete on any thread
      */
     CompletionStage<CheckpointSnapshot> snapshot(BarrierCheckpointRequest request);
 

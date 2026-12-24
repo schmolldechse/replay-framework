@@ -36,7 +36,7 @@ public abstract class PlayerListValue<P> implements WatchValue<SortedMap<UUID, P
 
     protected abstract UUID id(P player);
 
-    /** What the list shows about a player; never holding {@code null}. */
+    /** What the list shows about a player. Contains no {@code null}. */
     protected abstract List<Object> shown(P player);
 
     /** The packet that adds or refreshes these players, detached from the live ones. */

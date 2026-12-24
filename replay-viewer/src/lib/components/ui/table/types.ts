@@ -37,7 +37,7 @@ export type TableCaptionProps = Omit<SvelteHTMLElements["caption"], Owned> & Par
 export type TableSectionProps = Omit<HTMLAttributes<HTMLTableSectionElement>, Owned> & PartProps<HTMLTableSectionElement>;
 export type TableRowProps = Omit<HTMLAttributes<HTMLTableRowElement>, Owned> &
 	PartProps<HTMLTableRowElement> & {
-		/** Marks the row; what selects it says so to assistive technology. */
+		/** Marks the row. The control that selects it tells this to assistive technology. */
 		selected?: boolean;
 	};
 export type TableHeadProps = Omit<HTMLThAttributes, Owned | "align"> & PartProps<HTMLTableCellElement> & { align?: TableAlign };
@@ -73,7 +73,7 @@ interface ColumnBase<T> {
 	label: string;
 	align?: TableAlign;
 	valueKind?: TableValueKind;
-	/** Draws the cell; without it the value is written as it is. */
+	/** Draws the cell. Without it the value is written unchanged. */
 	cell?: Snippet<[T]>;
 }
 
@@ -112,7 +112,7 @@ export type DataTableEmptyReason = "empty" | "no-results";
 export type DataTableStatus = "ready" | "loading" | "error" | DataTableEmptyReason;
 
 export interface DataTableProps<T> extends Omit<HTMLAttributes<HTMLDivElement>, Owned> {
-	/** The whole collection; the table sorts, filters and pages it. */
+	/** The whole collection. The table sorts, filters and pages it. */
 	data: readonly T[];
 	columns: readonly DataTableColumn<T>[];
 	getRowId: (row: T) => string;

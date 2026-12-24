@@ -25,13 +25,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 /**
- * The one way a replay is deleted: its catalog row says {@code DELETING},
- * what the servers keep of it goes, then its files, then the row.
+ * Deletes replays. The catalog row changes to {@code DELETING}. Then the cached data, the files and
+ * finally the row are removed.
  *
- * <p>A deletion that did not get to its end, because a store went away or a
- * server stopped, is taken up again by any server that reaches the store. It
- * never starts one: that a replay goes is decided by whoever calls
- * {@link #remove}.</p>
+ * <p>A deletion that was interrupted is continued by any server that reaches the store. Only {@link
+ * #remove} starts a deletion.</p>
  */
 public final class ReplayRemoval implements AutoCloseable {
     private static final System.Logger LOGGER = System.getLogger(ReplayRemoval.class.getName());
@@ -42,7 +40,7 @@ public final class ReplayRemoval implements AutoCloseable {
     private final Consumer<ReplayEventPublisher.ReplayEvent> events;
     private final Clock clock;
     private final Periodic periodic = new Periodic();
-    /** The deletions that run on this server; a second caller waits for the first. */
+    /** The deletions that run on this server. A second caller waits for the first. */
     private final Map<ReplayId, CompletableFuture<Void>> running = new ConcurrentHashMap<>();
     /** The replays whose unfinished deletion was reported. */
     private final Set<ReplayId> reported = ConcurrentHashMap.newKeySet();
@@ -51,7 +49,7 @@ public final class ReplayRemoval implements AutoCloseable {
      * @param catalog the replay catalog
      * @param stores the stores of this server
      * @param local what this server keeps of replays
-     * @param events publishes an event; it must not throw
+     * @param events publishes an event, it must not throw
      * @param clock dates the events
      */
     public ReplayRemoval(
@@ -72,7 +70,7 @@ public final class ReplayRemoval implements AutoCloseable {
      *
      * @throws ReplayNotFoundException when the catalog does not know the replay
      * @throws ReplayStateException when the replay is still being recorded
-     * @throws ReplayStorageException when its store cannot be reached; a replay whose deletion had
+     * @throws ReplayStorageException when its store cannot be reached, a replay whose deletion had
      *     not begun is unchanged then
      */
     public void remove(ReplayId replay) throws IOException {
@@ -101,12 +99,12 @@ public final class ReplayRemoval implements AutoCloseable {
                 && row.status() != RecordingStatus.DELETING) {
             throw new ReplayStateException(replay, RecordingStatus.AVAILABLE);
         }
-        // Found before anything changes, so a replay whose store is away stays as it is.
+        // Determined first, so that nothing changes if the store cannot be reached.
         Optional<ReplayStorage> storage = holding(row);
         if (row.status() != RecordingStatus.DELETING) {
             catalog.transition(deleting(replay, row.status()));
         }
-        // First of all, so that nobody reads files that are about to go.
+        // Done first, so that nothing reads the files that are being deleted.
         local.drop(replay);
         storage.ifPresent(files -> delete(files, replay));
         try {
@@ -121,7 +119,7 @@ public final class ReplayRemoval implements AutoCloseable {
         events.accept(new ReplayEventPublisher.ReplayDeleted(replay, clock.instant()));
     }
 
-    /** The storage with the replay's files; empty when none were ever written. */
+    /** The storage with the files of the replay. Empty if no files were written. */
     private Optional<ReplayStorage> holding(ReplayRepository.ReplayRow row) {
         if (row.store().isEmpty()) {
             return Optional.empty();

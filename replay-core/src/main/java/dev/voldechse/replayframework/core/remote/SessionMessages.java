@@ -10,7 +10,7 @@ import java.io.IOException;
 final class SessionMessages {
 
     /**
-     * How deeply a request may nest. Requests are flat; the depth only
+     * How deeply a request may nest. Requests are flat. The depth only
      * bounds what a browser can make the server parse.
      */
     static final int MAX_REQUEST_DEPTH = 16;

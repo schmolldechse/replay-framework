@@ -35,7 +35,7 @@ public record ServerMethod(String owner, String name, Set<String> descriptors) {
         return new HookPoint(this, new Place.End(), insertion);
     }
 
-    /** Inserts after the method called another one; a constructor is named {@code <init>}. */
+    /** Inserts after the method called another one. A constructor is named {@code <init>}. */
     public HookPoint afterCall(String owner, String name, Insertion insertion) {
         return new HookPoint(this, new Place.Call(owner, name), insertion);
     }

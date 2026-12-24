@@ -20,17 +20,17 @@ public record BufferWindow(long startNanos, long endNanos) {
         return startNanos <= positionNanos && positionNanos <= endNanos;
     }
 
-    /** How much is in memory before a position; none when it lies outside. */
+    /** How much is in memory before a position, or zero outside the window. */
     public long behind(long positionNanos) {
         return contains(positionNanos) ? positionNanos - startNanos : 0L;
     }
 
-    /** How much is in memory after a position; none when it lies outside. */
+    /** How much is in memory after a position, or zero outside the window. */
     public long ahead(long positionNanos) {
         return contains(positionNanos) ? endNanos - positionNanos : 0L;
     }
 
-    /** What both windows cover; they must have a position in common. */
+    /** What both windows cover. They must have a position in common. */
     public BufferWindow and(BufferWindow other) {
         return new BufferWindow(Math.max(startNanos, other.startNanos), Math.min(endNanos, other.endNanos));
     }

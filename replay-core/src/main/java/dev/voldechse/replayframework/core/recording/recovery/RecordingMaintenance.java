@@ -18,12 +18,10 @@ import java.util.function.Function;
 /**
  * Periodic recording recovery and workspace retention.
  *
- * <p>The startup pass runs recovery before new recordings are accepted; the
- * periodic pass repeats it so a fast restart cannot miss an expired lease.
- * Workspace cleanup deletes published workspaces immediately and failed ones
- * after {@code keepFailedWork}. The workspace of a deleted replay goes with
- * everything else that is kept of it, see
- * {@link dev.voldechse.replayframework.core.replay.removal.LocalReplays}.</p>
+ * <p>The startup pass runs recovery before new recordings are accepted. The periodic pass repeats
+ * it so a fast restart cannot miss an expired lease. Workspace cleanup deletes published workspaces
+ * immediately and failed ones after {@code keepFailedWork}. The workspace of a deleted replay is
+ * removed by {@link dev.voldechse.replayframework.core.replay.removal.LocalReplays}.</p>
  */
 public final class RecordingMaintenance implements AutoCloseable {
     private static final System.Logger LOGGER =
@@ -43,7 +41,7 @@ public final class RecordingMaintenance implements AutoCloseable {
      * @param recovery fails recordings whose lease expired
      * @param workspaces the recording workspaces of this server
      * @param resumption continues sealed recordings
-     * @param statusLookup the catalog status of a replay; empty when the catalog does not know it
+     * @param statusLookup the catalog status of a replay, empty when the catalog does not know it
      * @param clock dates workspaces
      * @param recoveryInterval how often expired leases are looked for
      * @param cleanupInterval how often workspaces are cleaned up
@@ -70,7 +68,7 @@ public final class RecordingMaintenance implements AutoCloseable {
 
     /**
      * Continues sealed recordings, fails those whose lease expired and cleans
-     * the workspaces up, once. Blocks; the server start waits for it.
+     * the workspaces up, once. Blocks. The server start waits for it.
      */
     public RecordingRecoveryService.RecoveryReport recoverNow() {
         RecordingRecoveryService.RecoveryReport report = resumeAndRecover();
@@ -139,7 +137,7 @@ public final class RecordingMaintenance implements AutoCloseable {
             }
             case INITIALIZING, RECORDING, FINALIZING -> counters.keptActive++;
             case DELETING -> {
-                // Goes with everything else that is kept of the replay.
+                // Removed together with the other data of the replay.
             }
         }
     }

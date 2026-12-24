@@ -63,11 +63,10 @@ subprojects {
                 }
             }
         }
-        // The license and the notices travel with every artifact.
+        // The license goes with every artifact.
         tasks.withType<Jar>().configureEach {
             from(rootProject.file("LICENSE")) { into("META-INF") }
             from(rootProject.file("NOTICE")) { into("META-INF") }
-            from(rootProject.file("THIRD-PARTY.md")) { into("META-INF") }
         }
     }
 }

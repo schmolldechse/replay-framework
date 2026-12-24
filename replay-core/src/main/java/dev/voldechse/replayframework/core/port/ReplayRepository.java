@@ -177,7 +177,7 @@ public interface ReplayRepository {
     /**
      * Immutable replay catalog read model.
      *
-     * @param store the store that holds the artifacts; empty as long as none was written
+     * @param store the store that holds the artifacts, empty as long as none was written
      */
     record ReplayRow(
             ReplayId replayId,

@@ -60,7 +60,7 @@ public final class StateAspects<S> {
         }, () -> reading(subject)));
     }
 
-    /** The packets that carry the complete state of a subject; empty if it has none. */
+    /** The packets that carry the complete state of a subject, empty if it has none. */
     public List<Object> snapshot(S subject) {
         List<Object> packets = new ArrayList<>();
         for (StateAspect<S, ?> aspect : aspects) {

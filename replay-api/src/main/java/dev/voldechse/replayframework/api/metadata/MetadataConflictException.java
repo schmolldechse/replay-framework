@@ -5,7 +5,7 @@ import dev.voldechse.replayframework.api.id.ReplayId;
 import java.util.Objects;
 
 /**
- * The metadata changed since it was read; nothing was written. Read it again
+ * The metadata changed since it was read. Nothing was written. Read it again
  * and repeat the mutation against the current revision.
  *
  * @since 1.0

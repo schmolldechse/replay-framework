@@ -18,7 +18,7 @@ import net.minecraft.world.level.saveddata.maps.MapId;
  * map ID. Map items and item-frame contents refer to that same ID. Replaying
  * this packet with the source ID could overwrite an observer map, while
  * changing only this packet's ID would disconnect the update from its item
- * references. Player copies are therefore discarded before capture; map
+ * references. Player copies are therefore discarded before capture. Map
  * contents are a separate sampling concern.</p>
  */
 final class MapItemDataPacketDefinition

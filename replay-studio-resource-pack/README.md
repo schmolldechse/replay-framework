@@ -1,104 +1,144 @@
-# Replay Studio resource pack
+# Dialogs with a resource pack
 
-The resource pack players load for Replay Studio. This module holds the graphics, the tool that
-draws them and the generator that turns them into the pack.
+Minecraft dialogs show text and items, but no pictures of their own. This page describes how Replay Studio still draws complete interfaces: every picture is a character of a font. The first part applies to every resource pack. The second part shows how to add a picture and a dialog to Replay Studio.
 
+## Pictures as characters
+
+A font in `assets/<namespace>/font/<name>.json` assigns pictures to characters. Use characters from the range U+E000 to U+F8FF. It is reserved for own purposes, and no text contains them.
+
+```json
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "my_pack:font/panel_left.png",
+      "ascent": 7,
+      "height": 90,
+      "chars": ["\ue200"]
+    },
+    {
+      "type": "space",
+      "advances": {
+        "\ue100": 1, "\ue101": 2, "\ue102": 4, "\ue103": 8, "\ue104": 16, "\ue105": 32, "\ue106": 64, "\ue107": 128, "\ue108": 256,
+        "\ue120": -1, "\ue121": -2, "\ue122": -4, "\ue123": -8, "\ue124": -16, "\ue125": -32, "\ue126": -64, "\ue127": -128, "\ue128": -256
+      }
+    }
+  ]
+}
 ```
-art/                  the graphics as code (Bun project)
-  kit/                shared by all graphics: palette, icons, shapes, the register (pack.ts)
-  icons/              one SVG file per icon (Lucide), read by kit/icons.ts
-  dialog/             the replay dialogs: panels with their text areas, sprites, buttons, typefaces
-  overlay/            the pieces of the playback overlay: band, state icons, track
-  items/              the textures of the playback items, drawn from the icons
-  fonts/              TrueType fonts with their licenses
-  render.ts           draws everything into generated/
-generated/            the rendered PNG files and pack.json (committed)
-src/main/java/        PackGenerator: generated/ -> fonts of the pack and the plugin's manifest
-src/main/resources/   item models and item definitions by hand; the item textures are written by render.ts
-  licenses/           license texts that ship in the pack (the framework and Lucide)
+
+All sizes are in GUI units. At GUI scale 2 one unit is two pixels of the screen.
+
+| Field | Meaning |
+|---|---|
+| `height` | Height of the picture on the screen. The width follows from the proportions of the file. |
+| `ascent` | How far the picture reaches above the baseline of the text. With 7 it begins at the top of the line. A smaller or negative value moves it down. |
+| `advances` | How far the text position moves. Negative values move it back. |
+
+A component uses the font by its key:
+
+```java
+Component.text("\uE200").font(Key.key("my_pack", "gui")).color(NamedTextColor.WHITE)
 ```
 
-## Workflow
+White shows the original colors, because the client multiplies the picture with the color of the text. In item names and titles also turn off the italics and the shadow.
 
-1. Change or add a graphic in `art/`. Every graphic is declared once, with its size:
-   `sprite(name, width, height, svg)`, `button(name, width, svg)`, or
-   `panel(name, width, height, { regions, buttonWidth }, svg)` for a dialog background, which names
-   the areas that hold text next to the boxes it draws, or `overlay(name, width, svg)` for a piece of
-   the playback overlay (always 18 units high), or `spinner(name, width, svg)` for a frame that a
-   title shows in the middle of the screen. An icon is a file `icons/<name>.svg`.
-2. In `art/`, run `bun install` once, then `bun run render`. It writes the PNG files and
-   `generated/pack.json`. It runs the same on Windows, Linux and macOS: resvg renders the SVG,
-   without a browser and without system fonts, so everyone gets the same pixels.
-3. Commit `generated/`. The Gradle build reads it and needs no Bun:
-   `gradlew :replay-studio-resource-pack:resourcePackZip` runs `PackGenerator`, which cuts the
-   images into glyphs, writes the fonts and the manifest the plugin reads, and refuses images that
-   break the rules below.
-4. Look at the result in the game at GUI scale 2, then at 3 and 4.
+## Negative spaces
 
-## Graphics in Minecraft dialogs
+Text only runs to the right. To write something over a picture, the position has to go back. This is the purpose of the negative spaces. Each of them moves by a power of two, so a few characters produce every distance:
 
-A dialog (Java Edition 1.21.6 and later) shows only text and items in its body. Every other
-graphic must therefore be **a glyph of a font** of the resource pack, and a screen is one text
-component that places those glyphs with spaces.
+| Movement | Characters |
+|---|---|
+| 1 back | `\uE120` |
+| 45 forward | 32 + 8 + 4 + 1 = `\uE105\uE103\uE102\uE100` |
+| 331 back | 256 + 64 + 8 + 2 + 1 = `\uE128\uE126\uE123\uE121\uE120` |
 
-**How a screen is put together**
+A line with a background consists of these steps:
 
-- A `bitmap` font provider maps a character, usually from the Private Use Area (U+E000 and
-  up), to an image. `height` is its height on screen in GUI units, `ascent` how far it reaches
-  above the baseline; a negative ascent hangs it lower.
-- A `space` provider maps characters to advances only, positive or negative. With spaces of 1, 2,
-  4, ... units in both directions, any position can be reached, and drawing a glyph and stepping
-  back lets several glyphs overlap.
-- Text on a line follows a grid of **9 units**; its baseline is 7 units below the top of the line.
-  Backgrounds and boxes should be planned in whole lines.
-- The client centres every line of a plain message. All lines of a screen must have exactly the
-  same width, or the drawing shears.
-- Click and hover events work on any glyph that is drawn. Spaces cannot be clicked; an image with
-  almost transparent pixels (alpha 1) can, so it serves as an invisible button.
+1. Write the characters of the background.
+2. Go back to the start of the line.
+3. Go forward to the position of the text and write it.
+4. Fill up to the full width of the background.
 
-**Limits of the client**
+Step 4 is necessary because the client centers every line of a dialog. If two lines have different widths, they do not lie exactly below each other.
 
-- **256 pixels per glyph.** Larger images do not show (an empty box appears). Cut them into tiles
-  of at most `256 / scale` units and draw them back to back.
-- **A glyph advances one unit more than it is wide.** Step back one unit between tiles, or a seam
-  shows.
-- **The width of a glyph is its last column that is not fully transparent.** A tile whose right
-  pixel column is empty is drawn narrower than it is. Draw an edge there, not a margin.
-- **Later glyphs are drawn over earlier ones**, also across lines. Draw a large background on the
-  first line, with lower parts hung lower by their ascent, so that what later lines place stays
-  on top.
-- **Labels of dialog buttons** are drawn with 2 free units on each side; a picture behind a label
-  must fit into the button minus those.
-- **Sharpness depends on the GUI scale.** An image of `s` pixels per unit is sharp at GUI scale `s`
-  (one image pixel per screen pixel) and is stretched at other scales. This pack uses 2.
-- **Do not override `minecraft:` textures** for a look of your own; other screens use them too.
+## Rules of the client
 
-**Drawing**
+| Rule | Consequence |
+|---|---|
+| A character is at most 256 pixels wide and high. | Cut larger pictures into tiles. With two pixels per unit a tile is at most 128 units wide. |
+| After a picture the position moves by its width plus 1. | Go back by 1 between two tiles, otherwise a gap is visible. |
+| The width ends at the last column that is not fully transparent. | Do not leave the right column of a tile empty. |
+| Lines of text are 9 units high. | Make backgrounds a multiple of 9 high. |
+| Later characters cover earlier ones, also from line to line. | Draw the whole background in the first line. Move its lower tiles down with a smaller `ascent`. |
+| Only characters can be clicked, no spaces. | Use an almost transparent picture (alpha 1) as an invisible button. |
+| A picture is sharp when its pixels match the GUI scale. | Draw with two pixels per unit for GUI scale 2, and check the result at 3 and 4. |
 
-- Measure in GUI units and scale only when rendering. Keep borders inside a shape (as with CSS
-  `box-sizing: border-box`), or the antialiased edge is cut off at the image border.
-- Render vectors (SVG) with a proper renderer instead of drawing pixels by hand; downscaling a
-  larger bitmap blurs edges and thickens line ends.
+To write text in a font of its own, add a provider of the type `ttf`. The client draws it sharply at every scale. The server has to know the width of each letter in order to place the following text. Only include fonts whose license allows it, and add the license to the pack.
 
-**Text in another font**
+## Add a picture to Replay Studio
 
-- A `ttf` provider draws text in a TrueType or OpenType font: `file` (below `font/`), `size`
-  (the em in units), `oversample` (rasterisation per unit; 4 or more keeps edges smooth) and
-  `shift` ([x, y] in units, positive y down). Kerning and ligatures are ignored.
-- The client rasterises such text sharply at every GUI scale, unlike text baked into an image,
-  and it stays translatable.
-- The server must know how wide the text is, to place what follows. The generator measures every
-  glyph and writes the widths into the manifest.
-- The client takes a static font. Take the weight you need from a variable font and cut it to the
-  characters in use, which also keeps the pack small (`pip install fonttools`):
-  `python -m fontTools.varLib.instancer Font.ttf wght=700 -o bold.ttf`, then
-  `python -m fontTools.subset bold.ttf --unicodes="U+0020-007E,U+00A0-00FF" --layout-features="" --no-hinting --output-file=Font-Bold.ttf`.
-- Ship the font's license with the pack, and use only fonts whose license allows that (for
-  example the SIL Open Font License). System fonts such as Segoe UI or SF Pro may not be shipped.
+The pictures are drawn by code in `art/` with [Bun](https://bun.sh). `generated/` contains the result and is committed.
 
-## Checklist for a new graphic
+1. Declare the picture in `art/dialog/`. The size is in units and the drawing is SVG:
 
-1. Sizes are whole units; a panel is whole lines high; its regions lie inside it.
-2. Borders lie inside the image; the right pixel column of every tile is not transparent.
-3. `bun run render`, then the Gradle build; both check the rules above.
-4. Looked at in the game at GUI scale 2, 3 and 4.
+   ```ts
+   sprite("star", 9, 9, `<path d="M4.5 0 6 3l3 .5-2 2 .5 3-3-1.5-3 1.5.5-3-2-2 3-.5z" fill="#fab219"/>`);
+   ```
+
+2. Draw and build:
+
+   ```
+   cd replay-studio-resource-pack/art
+   bun install
+   bun run render
+   cd ../..
+   ./gradlew :replay-studio-resource-pack:resourcePackZip
+   ```
+
+The build cuts large pictures into tiles, assigns the characters and writes the font. It also creates a list of all pictures and their widths for the plugin. It stops with a message when a picture breaks one of the rules above.
+
+`button(...)` declares the background of a button, `overlay(...)` a part of the playback overlay, and `panel(...)` the background of a dialog.
+
+## Add a dialog to Replay Studio
+
+A background has named regions in which the plugin writes text. `x` and `width` are in units, `line` and `lines` count lines of 9 units:
+
+```ts
+panel("rename", 330, 90, {
+  buttonWidth: 326,
+  regions: {
+    head: { x: 44, width: 276, line: 1, lines: 2 },
+    body: { x: 14, width: 302, line: 5, lines: 5 },
+  },
+}, frame(0, 0, 330, 90) + tile(8, 5, "copy"));
+```
+
+In Java a dialog is a `Screen`. It names its background, fills the regions and adds the buttons:
+
+```java
+final class RenameScreen implements Screen<String> {
+
+    @Override public String initialState(Player player) { return ""; }
+
+    @Override public ComponentLike title(String name) { return key("replay-studio.gui.rename-window.title"); }
+
+    @Override public String layout(String name) { return "rename"; }
+
+    @Override public ComponentLike closeLabel(String name) { return key("replay-studio.gui.menu-close.button"); }
+
+    @Override public void render(String name, Canvas canvas, Navigation.Actions<String> actions) {
+        canvas.region("head").add(() -> List.of(Row.of(Row.Segment.of(key("replay-studio.gui.rename-heading.title")))));
+    }
+
+    @Override public void controls(String name, Controls controls, Navigation.Actions<String> actions) {
+        controls.button(key("replay-studio.gui.menu-cancel.button"), ButtonStyle.PLAIN, (click, entered) -> click.back());
+    }
+}
+```
+
+The type parameter is the state of the dialog. `actions.change(...)` in a click handler changes it, and the dialog is drawn again. The spaces are calculated by the kit. `navigation.open(screen)` shows a dialog above the current one.
+
+The texts are translations in `lang/en.properties` and `lang/de.properties`. The tests check that every key exists in both languages and is used.
+
+Restart the server and load the new pack before you look at the result. Studio only accepts the pack it was built with.

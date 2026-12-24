@@ -37,7 +37,7 @@ final class SftpConnectionPool {
 
     private final SftpStorageConfiguration configuration;
     private final Semaphore permits;
-    /** The open connections; also the monitor of the state. */
+    /** The open connections. Also used as the monitor of the state. */
     private final Set<ConnectionLease> leases = new HashSet<>();
     private boolean closing;
 

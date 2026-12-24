@@ -15,9 +15,9 @@ import net.minecraft.world.item.component.SwingAnimation;
  * Complete read/rewrite/rebuild contract for {@code minecraft:swing_animation}.
  *
  * <p>Paper 26.3 sends an entity's arm swing as its own packet, through the
- * chunk source to every tracker of the entity, Argus eyes included; the
+ * chunk source to every tracker of the entity, Argus eyes included. The
  * swing actions left {@code animate}. The hand and the swing animation of
- * the held item are kept as recorded; only the entity ID is mapped into the
+ * the held item are kept as recorded, only the entity ID is mapped into the
  * playback session.</p>
  */
 final class SwingAnimationPacketDefinition extends RebuildingPacketDefinition<

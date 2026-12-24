@@ -16,8 +16,7 @@ public interface LocalReplayData {
     Collection<ReplayId> replays();
 
     /**
-     * Removes everything that is kept of a replay; nothing when nothing is.
-     * What is in use goes as soon as it is released.
+     * Removes everything that is kept of a replay. Data in use is removed when it is released.
      */
     void drop(ReplayId replay);
 

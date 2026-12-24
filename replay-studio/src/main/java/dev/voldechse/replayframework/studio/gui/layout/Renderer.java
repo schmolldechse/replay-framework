@@ -38,7 +38,6 @@ public final class Renderer {
         this.strip = new Strip(layouts);
     }
 
-    /** Width of every line. */
     public int lineWidth() {
         return layout.panel().width() + 1;
     }
@@ -55,8 +54,8 @@ public final class Renderer {
             }
             int cursor = 0;
             if (line == 0) {
-                // Every row of tiles hangs from the first line, so that nothing of the panel is
-                // drawn over what the lines below put on it.
+                // Every row of tiles is drawn in the first line, so that the panel does not cover
+                // the lines below.
                 for (String tiles : layout.panel().rows()) {
                     out.append(glyphs(tiles + Glyphs.space(-width)));
                 }
@@ -165,7 +164,7 @@ public final class Renderer {
     }
 
     /**
-     * The widths of the segments of a row. A natural segment is as wide as its text; the segment
+     * The widths of the segments of a row. A natural segment is as wide as its text. The segment
      * without a width, or else the last one, takes what the others leave.
      */
     private int[] widths(Row row, Layouts.Region region, Locale locale) {

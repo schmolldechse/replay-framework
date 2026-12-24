@@ -69,21 +69,20 @@ public interface ReplayService {
     CompletionStage<RecordedReplay> open(ReplayId replayId);
 
     /**
-     * Deletes a replay with its artifacts, its metadata and everything servers keep of it, such
-     * as cached segments and report files; playbacks of it end, and a {@link RecordedReplay} of it
-     * answers no further question. Available and failed replays can
-     * be deleted; for one that is still recorded the stage fails with a status conflict. When the
-     * store that holds the artifacts cannot be reached or is not configured on this server, the
-     * stage fails and the replay stays as it is.
+     * Deletes a replay with its files, its metadata and everything the servers have cached of it.
+     * Playbacks of the replay end, and an open {@link RecordedReplay} can no longer be read.
+     * Available and failed replays can be deleted. For a replay that is still recorded the stage
+     * fails with a status conflict. The stage also fails when the store with the files cannot be
+     * reached or is not configured on this server. The replay then stays as it is.
      *
-     * <p>A deletion that began and could not finish makes the stage fail too. It is not undone:
-     * the replay can no longer be played, and a server that reaches the store finishes the
-     * deletion by itself. Calling this again tries it at once. The framework never deletes a
-     * replay nobody asked it to delete.</p>
+     * <p>A deletion that began and could not finish makes the stage fail too. It is not undone: the
+     * replay can no longer be played, and a server that reaches the store finishes the deletion by
+     * itself. Calling this again tries it at once. The framework never deletes replays by
+     * itself.</p>
      *
      * @param replayId replay identifier
-     * @return stage completed after deletion on this server; others that share the catalog drop
-     *     what they keep of the replay soon after
+     * @return stage completed after the deletion on this server. Other servers with the same
+     *     catalog remove their cached data shortly after
      */
     CompletionStage<Void> delete(ReplayId replayId);
 

@@ -4,7 +4,7 @@ import dev.voldechse.replayframework.api.document.Codec;
 import dev.voldechse.replayframework.api.document.codec.Codecs;
 
 /**
- * Small, replay-unique identifier of one track; also the directory name of
+ * Small, replay-unique identifier of one track, also the directory name of
  * its artifacts. Track IDs are assigned in creation order.
  *
  * @param value the non-negative ID

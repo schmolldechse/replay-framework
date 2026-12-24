@@ -22,7 +22,7 @@ import net.minecraft.world.level.gameevent.EntityPositionSource;
  * Vibration particles are the exception that needs identity-aware handling:
  * their destination may be an entity position source containing a replay
  * entity ID. Block destinations and all other particle options are preserved.
- * Paper 26.3 carries a maximum speed per axis and a randomization type; both
+ * Paper 26.3 carries a maximum speed per axis and a randomization type. Both
  * are preserved as recorded.</p>
  */
 final class LevelParticlesPacketDefinition extends RebuildingPacketDefinition<

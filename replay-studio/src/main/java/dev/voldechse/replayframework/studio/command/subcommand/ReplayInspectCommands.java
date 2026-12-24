@@ -58,7 +58,6 @@ public final class ReplayInspectCommands implements Listener, AutoCloseable {
         this.sessions = new SenderSessions<>(plugin, audit, new InspectionVoice());
     }
 
-    /** {@code /replay inspect}. */
     public LiteralArgumentBuilder<CommandSourceStack> build() {
         return Commands.literal("inspect")
                 .requires(ReplayCommand.permission(StudioPermission.INSPECT))

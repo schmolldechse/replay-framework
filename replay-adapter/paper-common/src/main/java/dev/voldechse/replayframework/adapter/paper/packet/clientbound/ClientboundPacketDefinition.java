@@ -24,7 +24,7 @@ import java.util.UUID;
 
 /**
  * What the framework does with one packet. The definition owns descriptor
- * policy and the decoded rewrite hook; the catalog owns lookup and uniqueness.
+ * policy and the decoded rewrite hook. The catalog owns lookup and uniqueness.
  *
  * <p>A definition knows its packet by name only. The numeric ID belongs to the
  * running server and is read from its registry
@@ -75,7 +75,7 @@ public abstract class ClientboundPacketDefinition<C> {
         return Optional.empty();
     }
 
-    /** How the server distributes this packet; decides whether and how observers deliver it. */
+    /** How the server distributes this packet. Decides whether and how observers deliver it. */
     public PacketDistribution distribution() {
         return PacketDistribution.PLAYER_ONLY;
     }
@@ -101,7 +101,7 @@ public abstract class ClientboundPacketDefinition<C> {
     /**
      * How copies of this packet that several players received are recognized.
      * Every definition of a {@link #recordedFromPlayers() packet recorded from
-     * player connections} must declare it; the catalog rejects it otherwise.
+     * player connections} must declare it. The catalog rejects it otherwise.
      */
     public RecipientCopies recipientCopies() {
         return RecipientCopies.undeclared();
@@ -122,7 +122,7 @@ public abstract class ClientboundPacketDefinition<C> {
      * <p>Connection control, unsupported data and viewer-local packets that
      * describe neither their recipient nor user-configurable data are
      * discarded. A recipient-state packet is captured only when
-     * {@link #recipientState()} matches the concrete packet; otherwise the
+     * {@link #recipientState()} matches the concrete packet. Otherwise the
      * bridge discards it as well. Configurable packets stay subject to the
      * recording's {@code CapturePolicy}.</p>
      */
@@ -178,7 +178,7 @@ public abstract class ClientboundPacketDefinition<C> {
      * Suppresses an observation that must not become part of the scene, for
      * example a chat message addressed to one player.
      *
-     * @param recipientWorld the world of the connection that received the packet;
+     * @param recipientWorld the world of the connection that received the packet,
      *                       may be {@code null} when it is not known yet
      */
     public boolean suppressesRecipientState(

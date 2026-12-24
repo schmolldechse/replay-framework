@@ -5,7 +5,7 @@ plugins {
 dependencies {
     api(project(":replay-adapter:api"))
     compileOnly(libs.paper.api)
-    // The server's own Netty; channel handlers are version-independent.
+    // The server's own Netty. Channel handlers are version-independent.
     compileOnly(libs.netty.transport)
     // The agent's jar provides these classes on the bootstrap class path, so
     // the plugin must not bring a copy.

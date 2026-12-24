@@ -17,7 +17,7 @@ final class Glyphs {
     private Glyphs() {
     }
 
-    /** Moves the cursor; a negative width moves it back. Not clickable. */
+    /** Moves the cursor. A negative width moves it back. Not clickable. */
     static String space(int width) {
         StringBuilder out = new StringBuilder();
         int base = width < 0 ? BACK : FORWARD;

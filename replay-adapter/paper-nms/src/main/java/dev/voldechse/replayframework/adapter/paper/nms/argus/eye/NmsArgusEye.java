@@ -136,7 +136,7 @@ public final class NmsArgusEye implements ArgusEye {
         invoke(LOADER_UPDATE_QUEUES, loader, System.nanoTime());
     }
 
-    /** Moves the observation point; chunks and entities follow on the next ticks. */
+    /** Moves the observation point. Chunks and entities follow on the next ticks. */
     @Override
     public void moveTo(double x, double y, double z) {
         if (closed) {
@@ -146,7 +146,7 @@ public final class NmsArgusEye implements ArgusEye {
         ((ChunkSystemServerLevel) level).moonrise$getNearbyPlayers().tickPlayer(player);
     }
 
-    /** Unique profile ID of this observer; it never appears in any server listing. */
+    /** Unique profile ID of this observer. It never appears in any server listing. */
     public UUID id() {
         return player.getUUID();
     }

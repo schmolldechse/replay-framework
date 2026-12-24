@@ -6,7 +6,7 @@ import java.util.Optional;
 /**
  * Describes values that reading their fields would not explain, for example a
  * reference into a registry. Adapters add rules for the types of their
- * version; every other value is walked field by field.
+ * version. Every other value is walked field by field.
  */
 @FunctionalInterface
 public interface ValueRule {

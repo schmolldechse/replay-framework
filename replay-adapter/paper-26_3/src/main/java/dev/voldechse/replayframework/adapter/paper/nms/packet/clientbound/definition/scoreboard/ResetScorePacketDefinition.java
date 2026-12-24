@@ -13,7 +13,7 @@ import net.minecraft.network.protocol.game.ClientboundResetScorePacket;
  * Contract for {@code minecraft:reset_score}.
  *
  * <p>Argus reads the scoreboard of the scene and the packet is replayed with
- * the names of the playback session; see {@code ScoreboardRewrites}.</p>
+ * the names of the playback session. See {@code ScoreboardRewrites}.</p>
  */
 final class ResetScorePacketDefinition
         extends ClientboundPacketDefinition<NmsReplayPacketRewriter> {

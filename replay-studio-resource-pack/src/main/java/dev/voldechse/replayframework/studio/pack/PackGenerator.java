@@ -16,7 +16,7 @@ import javax.imageio.ImageIO;
  * into the pack's fonts and the manifest the plugin reads.
  *
  * <p>Output: {@code pack/} holds the assets for the resource pack ({@code font/gui.json} with
- * every image cut into glyphs plus the spacing glyphs, one font per typeface, the licenses);
+ * every image cut into glyphs plus the spacing glyphs, one font per typeface, the licenses),
  * {@code layout/gui-layout.properties} holds the manifest.
  */
 public final class PackGenerator {
@@ -63,7 +63,7 @@ public final class PackGenerator {
         layout.write(output.resolve("layout/gui-layout.properties"));
     }
 
-    /** Cuts one image into glyphs; returns the next free code point. */
+    /** Cuts one image into glyphs. Returns the next free code point. */
     private static int image(PackManifest manifest, Path source, Path textures, PackManifest.Image image, int code,
             FontFile font, LayoutManifest layout) throws IOException {
         BufferedImage pixels = read(source.resolve(image.name() + ".png"));
@@ -88,7 +88,7 @@ public final class PackGenerator {
                 // A lower row hangs lower, so that every row can be drawn from the first line of a panel.
                 font.bitmap(manifest.namespace() + ":font/" + file, ascent - tile.y(),
                         tile.pixels().getHeight() / scale, code);
-                // A glyph advances one unit more than it is wide; stepping back closes the seam.
+                // A glyph advances one unit more than it is wide. One unit back closes the gap.
                 glyphs.append(tile.column() > 0 ? Glyphs.escape(Glyphs.BACK) : "").append(Glyphs.escape(code));
                 code++;
             }

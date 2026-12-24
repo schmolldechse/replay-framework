@@ -17,8 +17,8 @@ import net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket;
  * <p>The ID is the client-side overlay key. Vanilla normally uses the breaking
  * entity ID, but Paper also permits IDs without a corresponding entity. It is
  * therefore mapped into the playback session's isolated entity-ID space. Wire
- * progress values {@code 0..9} update an overlay and {@code 10..255} remove it;
- * every value is preserved exactly.</p>
+ * progress values {@code 0..9} update an overlay and {@code 10..255} remove it.
+ * Every value is preserved exactly.</p>
  */
 final class BlockDestructionPacketDefinition extends RebuildingPacketDefinition<
         NmsReplayPacketRewriter,
@@ -73,7 +73,7 @@ final class BlockDestructionPacketDefinition extends RebuildingPacketDefinition<
         }
     }
 
-    /** The server hands it to a path the hook watches; the hook is the source. */
+    /** The server hands it to a path the hook watches. The hook is the source. */
     @Override
     public RecipientCopies recipientCopies() {
         return RecipientCopies.sentByServer();

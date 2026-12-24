@@ -309,7 +309,7 @@
 {/if}
 
 <style>
-	/* The root owns the state of the frame; label and trigger read these. */
+	/* The root owns the state of the frame. Label and trigger read these. */
 	:global([data-component="select"]) {
 		--select-line: var(--line-control);
 		--select-line-width: 1px;

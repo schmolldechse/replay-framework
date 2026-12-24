@@ -90,7 +90,7 @@ public final class NmsAmbientValues {
         @Override
         public Reading<Holder<WorldClock>> read() {
             // Paper keeps the clocks per world unless time.affects-all-worlds is
-            // set; the level knows which clock manager is its own.
+            // set. The level knows which clock manager is its own.
             ClientboundSetTimePacket full = level.clockManager().createFullSyncPacket();
             Map<Holder<WorldClock>, Clock> clocks = new HashMap<>();
             full.clockUpdates().forEach((clock, state) -> clocks.put(
@@ -109,7 +109,7 @@ public final class NmsAmbientValues {
 
     /**
      * Whether the server froze its ticking, and its rate. A replay applies only
-     * the freeze; the playback owns the viewer's rate.
+     * the freeze. The playback owns the viewer's rate.
      */
     private record Ticking(ServerLevel level) implements WatchValue<Ticking.Reading> {
 

@@ -24,9 +24,9 @@ import java.util.function.Function;
  * The scene tracks of one playback: the global track and, per recorded world,
  * its terrain and everything else in it.
  *
- * <p>Only the global track and the tracks of the world the viewer watches are
- * played. What the replay says about other worlds is no matter of a playback;
- * {@link dev.voldechse.replayframework.core.reading.ReplayContent} knows it.</p>
+ * <p>Only the global track and the tracks of the world the viewer watches are played. Questions
+ * about other worlds are answered by {@link
+ * dev.voldechse.replayframework.core.reading.ReplayContent}.</p>
  */
 public final class SceneTracks {
 
@@ -37,7 +37,7 @@ public final class SceneTracks {
     private final RecordedContent content;
     private final Function<TrackReader, PlayedTracks.Track> player;
     private final PlayedTracks played = new PlayedTracks();
-    /** The global track as it is played; it stays when the world changes. */
+    /** The global track as it is played. It stays when the world changes. */
     private PlayedTracks.Track playedGlobal;
 
     /**
@@ -66,8 +66,9 @@ public final class SceneTracks {
     /**
      * The tracks of one recorded world.
      *
-     * @param scene what is in the world; it alone says where players and entities are
-     * @param terrain the chunks; empty when none was recorded
+     * @param scene the entities, effects and other contents of the world. Players and entities can
+     *     be located with it alone
+     * @param terrain the chunks, empty when none was recorded
      */
     public record World(TrackReader scene, Optional<TrackReader> terrain) {
         public World {
@@ -82,8 +83,8 @@ public final class SceneTracks {
     }
 
     /**
-     * Plays a world from now on; the scene has to be built anew afterwards.
-     * Belongs to the thread of the playback, once there is one.
+     * Selects the world that is played. The scene has to be rebuilt afterwards. Called on the
+     * thread of the playback once it exists.
      */
     public void view(String world) {
         if (playedGlobal == null) {
@@ -107,7 +108,7 @@ public final class SceneTracks {
      * recording that follows players shows no world until the first of them is
      * there, so the start of a replay need not have any such place. Blocks.
      *
-     * @return the anchors of the earliest moment that has any, players first;
+     * @return the anchors of the earliest moment that has any, players first,
      *         empty when the replay never shows a player or a living entity
      */
     public List<ObserverAnchor> firstAnchors() throws IOException {

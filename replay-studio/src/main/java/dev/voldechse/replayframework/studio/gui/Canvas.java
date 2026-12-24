@@ -7,10 +7,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * What a screen draws on: the regions of the layout, filled line by line. Adding more lines than
- * fit fails, so page long lists by {@link Area#remaining()}.
+ * The drawing area of a screen: the regions of the layout, filled line by line. Adding more lines
+ * than fit fails, so page long lists by {@link Area#remaining()}.
  *
- * <p>Texts are measured on the server, so the translations they use must be known to it; keys
+ * <p>Texts are measured on the server, so the translations they use must be known to it. Keys
  * only the client knows cannot be used.
  */
 public final class Canvas {

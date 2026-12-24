@@ -9,7 +9,7 @@ public interface ViewerWorld {
 
     /**
      * Chooses the recorded world the viewer watches. Frames of other worlds
-     * are not sent; frames of no world, such as chat, always are. The
+     * are not sent. Frames of no world, such as chat, always are. The
      * viewer's own live world does not matter, because playback places the
      * viewer in a world of its own.
      */

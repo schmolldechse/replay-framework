@@ -9,7 +9,7 @@ import java.util.Objects;
 
 /**
  * A Java type including its type arguments, such as {@code List<Round>}.
- * A {@code Class} cannot hold type arguments; a value type can:
+ * A {@code Class} cannot hold type arguments. A value type can:
  *
  * <pre>{@code
  * ValueType<MatchSummary> summary = ValueType.of(MatchSummary.class);
@@ -60,7 +60,7 @@ public abstract class ValueType<T> {
     /**
      * {@return the value type of a class}
      *
-     * @param type a class without type arguments; primitives are boxed
+     * @param type a class without type arguments, primitives are boxed
      * @param <T> the type
      */
     @SuppressWarnings("unchecked")

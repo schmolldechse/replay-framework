@@ -11,14 +11,12 @@ import java.util.function.Supplier;
  * What the nodes of a {@link Codec} look like, for tools that build an input
  * for a value without knowing its Java type, such as an editor.
  *
- * <p>A shape guides; it does not validate. The codec stays the judge of a
- * value, so checks added with {@link Codec#validate} are not part of it. A
- * codec that cannot tell says {@link Any}.</p>
+ * <p>A shape does not validate. Only the codec decides whether a value is allowed, so checks added
+ * with {@link Codec#validate} are not part of it. A codec that cannot tell says {@link Any}.</p>
  *
- * <p>The properties of a {@link Structure} are read only when asked for, so a
- * type that contains itself has a finite shape. Two structures or unions with
- * the same {@code identity} describe the same type: whoever walks a shape
- * stops there when it has seen the identity before.</p>
+ * <p>The properties of a {@link Structure} are read only when asked for, so a type that contains
+ * itself has a finite shape. Two structures or unions with the same {@code identity} describe the
+ * same type: code that walks through a shape stops when it has seen the identity before.</p>
  */
 public sealed interface Shape {
 

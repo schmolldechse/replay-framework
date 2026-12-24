@@ -11,8 +11,8 @@ import java.util.Optional;
  *
  * @param subject the subject
  * @param label the name a person gave the subject: a player's name or the
- *              custom name of an entity; empty when nobody named it
- * @param type the type of an entity, such as {@code minecraft:chest_minecart};
+ *              custom name of an entity, empty when nobody named it
+ * @param type the type of an entity, such as {@code minecraft:chest_minecart},
  *             empty for a player
  */
 public record CaptureSubject(TrackSubject subject, String label, Optional<String> type) {

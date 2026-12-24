@@ -27,7 +27,7 @@ import java.util.stream.Stream;
  * drops what would conflict with the replay scene: chunks, entities, blocks
  * and effects of the viewer's own world. The viewer's own state, its user
  * interface and chat pass. A live {@code respawn} means the viewer changes
- * worlds; since 26.x a client keeps its player frozen until the chunk it
+ * worlds. Since 26.x a client keeps its player frozen until the chunk it
  * stands in has arrived, so the live world passes until the playback
  * rebuilds its view and resumes isolation.</p>
  *
@@ -56,7 +56,7 @@ public final class ViewerGate extends ChannelOutboundHandlerAdapter {
      * @param registry the verified registry
      * @param classify the PLAY clientbound descriptor of a live packet object,
      *                 empty for anything that is not such a packet
-     * @param failureHandler receives a failure; the live packet passes regardless
+     * @param failureHandler receives a failure, the live packet passes regardless
      */
     public ViewerGate(
             PacketRegistry registry,
@@ -121,7 +121,7 @@ public final class ViewerGate extends ChannelOutboundHandlerAdapter {
         }
     }
 
-    /** Drops conflicting live packets again after a world change; the replay view was rebuilt. */
+    /** Drops conflicting live packets again after a world change. The replay view was rebuilt. */
     public void resumeIsolation() {
         if (isolationRequested.get()) {
             isolationActive.set(true);

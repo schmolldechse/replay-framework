@@ -28,7 +28,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  */
 public final class AdapterLoader {
 
-    /** Release and hotfix, such as {@code 26.3} and {@code 26.3.1}; previews have no adapter. */
+    /** Release and hotfix, such as {@code 26.3} and {@code 26.3.1}. Previews have no adapter. */
     private static final Pattern RELEASE = Pattern.compile("(\\d+\\.\\d+)(?:\\.\\d+)?");
 
     /** The plugin's own packages, which the adapter's directory and the plugin jar bring along. */
@@ -41,7 +41,7 @@ public final class AdapterLoader {
     }
 
     /**
-     * Finds, checks and opens the adapter; called on the server thread.
+     * Finds, checks and opens the adapter. Called on the server thread.
      *
      * @throws IllegalStateException when there is no adapter for the version, or the server lacks what it uses
      */

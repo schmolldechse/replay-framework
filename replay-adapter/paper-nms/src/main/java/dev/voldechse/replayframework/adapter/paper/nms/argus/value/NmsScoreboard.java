@@ -190,7 +190,7 @@ public final class NmsScoreboard extends ScoreboardValue {
         Optional<Component> display = Optional.ofNullable(score.display());
         Optional<NumberFormat> format = Optional.ofNullable(score.numberFormatOverride());
         Supplier<List<Object>> set = () -> List.of(new ClientboundSetScorePacket(owner, name, value, display, format));
-        // The length keeps the key unique whatever characters the names hold.
+        // The length keeps the key unique for all names.
         items.put("score:" + name.length() + ':' + name + ':' + owner, new Item(
                 owner,
                 List.of(value, display, format),

@@ -5,11 +5,10 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Follows the values of one watch or one of its worlds that Argus cannot see
- * through an eye. The first look returns every value completely, so what joins
- * a recording is right from then on; later looks return what changed.
+ * Follows the values of one watch or one of its worlds that Argus cannot see through an eye. The
+ * first call returns all values completely. Later calls return the changes.
  *
- * <p>Not thread-safe; used on the server thread only.</p>
+ * <p>Not thread-safe. Used on the server thread only.</p>
  */
 public final class WatchValueSource {
 

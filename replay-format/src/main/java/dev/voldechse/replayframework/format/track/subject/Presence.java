@@ -11,7 +11,7 @@ import java.util.OptionalLong;
  * A stretch of time in which a subject was part of the recording.
  *
  * @param fromNanos replay time at which it became part of the recording
- * @param untilNanos replay time at which it left, exclusive; empty when it
+ * @param untilNanos replay time at which it left, exclusive, empty when it
  *                   stayed to the end of the recording
  */
 public record Presence(long fromNanos, OptionalLong untilNanos) {
@@ -19,7 +19,7 @@ public record Presence(long fromNanos, OptionalLong untilNanos) {
     private static final Field<Long> FROM = Codecs.LONG.field("fromNanos");
     private static final Field<Long> UNTIL = Codecs.LONG.field("untilNanos");
 
-    /** How an interval is written; one that lasts to the end leaves {@code untilNanos} out. */
+    /** How an interval is written. One that lasts to the end leaves {@code untilNanos} out. */
     public static final Codec<Presence> CODEC = ObjectCodec.<Presence>builder("Presence")
             .field(FROM, Presence::fromNanos)
             .field(UNTIL, presence -> presence.untilNanos().isPresent()

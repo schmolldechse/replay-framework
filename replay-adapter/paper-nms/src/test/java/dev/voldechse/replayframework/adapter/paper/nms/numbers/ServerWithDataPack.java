@@ -42,7 +42,6 @@ public final class ServerWithDataPack {
     private ServerWithDataPack() {
     }
 
-    /** The registries of the server. */
     public static RegistryAccess registries() {
         return REGISTRIES;
     }

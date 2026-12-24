@@ -11,7 +11,7 @@ final class Slots {
     private Slots() {
     }
 
-    /** Puts as many items as fit from {@code start} on; returns the slot after the last one. */
+    /** Puts as many items as fit from {@code start} on. Returns the slot after the last one. */
     static int place(ItemStack[] slots, int start, List<ItemStack> items, int room) {
         int count = Math.max(0, Math.min(items.size(), room));
         for (int index = 0; index < count; index++) {

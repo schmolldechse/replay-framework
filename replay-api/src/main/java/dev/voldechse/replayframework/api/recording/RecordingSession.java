@@ -77,7 +77,7 @@ public interface RecordingSession {
      * of the event that {@link ReplayEventPublisher} reports for a completed
      * recording.
      *
-     * @return the end of this recording; it never completes exceptionally
+     * @return a stage that completes when the recording ends, and never exceptionally
      * @since 1.0
      */
     CompletionStage<ReplayEventPublisher.RecordingCompleted> completion();
@@ -87,7 +87,7 @@ public interface RecordingSession {
      * replay while it is recorded, see {@link ReplayMarkers#KEY}.
      *
      * @param key the kind of the marker
-     * @param value the data of the marker; {@code null} only for a kind without data
+     * @param value the data of the marker, {@code null} only for a kind without data
      * @param style how the marker looks in the playback overlay, a MiniMessage
      *     text of which the first colour is used
      * @param <T> the type of the data
@@ -101,7 +101,7 @@ public interface RecordingSession {
      * Marks the current time with the default look.
      *
      * @param key the kind of the marker
-     * @param value the data of the marker; {@code null} only for a kind without data
+     * @param value the data of the marker, {@code null} only for a kind without data
      * @param <T> the type of the data
      * @return the outcome, see {@link #mark(MarkerKey, Object, String)}
      */

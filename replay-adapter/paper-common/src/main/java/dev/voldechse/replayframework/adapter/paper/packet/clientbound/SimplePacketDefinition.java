@@ -31,7 +31,7 @@ public final class SimplePacketDefinition<C> extends ClientboundPacketDefinition
         this.recipientCopies = recipientCopies;
     }
 
-    /** Belongs to the live connection, such as a keep-alive; never recorded. */
+    /** Belongs to the live connection, such as a keep-alive, never recorded. */
     public static <C> SimplePacketDefinition<C> discarded(String name) {
         return of(name, PacketClassification.control(), PacketDistribution.PLAYER_ONLY);
     }
@@ -41,7 +41,7 @@ public final class SimplePacketDefinition<C> extends ClientboundPacketDefinition
         return of(name, PacketClassification.control(), PacketDistribution.VIEW_LOCAL);
     }
 
-    /** State of the receiving client, such as an open container; not part of the scene. */
+    /** State of the receiving client, such as an open container, not part of the scene. */
     public static <C> SimplePacketDefinition<C> viewerState(String name) {
         return of(name, PacketClassification.stateful(PlaybackScope.VIEWER_LOCAL), PacketDistribution.PLAYER_ONLY);
     }
@@ -51,12 +51,12 @@ public final class SimplePacketDefinition<C> extends ClientboundPacketDefinition
         return of(name, PacketClassification.stateful(PlaybackScope.VIEWER_LOCAL), PacketDistribution.VIEW_LOCAL);
     }
 
-    /** Something that happened to the receiving client only, such as a book it opened; not part of the scene. */
+    /** Something that happened to the receiving client only, such as a book it opened, not part of the scene. */
     public static <C> SimplePacketDefinition<C> viewerEvent(String name) {
         return of(name, PacketClassification.ephemeral(PlaybackScope.VIEWER_LOCAL), PacketDistribution.PLAYER_ONLY);
     }
 
-    /** State of the player who receives it, such as its health; recorded in that player's track. */
+    /** State of the player who receives it, such as its health. Recorded in that player's track. */
     public static <C> SimplePacketDefinition<C> recipientState(String name) {
         return new SimplePacketDefinition<>(
                 name,

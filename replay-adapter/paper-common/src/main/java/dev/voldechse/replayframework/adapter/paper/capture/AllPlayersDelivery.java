@@ -38,7 +38,7 @@ final class AllPlayersDelivery {
     private long sweptTick = -1L;
 
     /**
-     * @param onlinePlayers the connections of the players that are online now;
+     * @param onlinePlayers the connections of the players that are online now,
      *                      read on every copy, so it may be a live set
      */
     AllPlayersDelivery(Supplier<Set<UUID>> onlinePlayers) {
@@ -80,7 +80,7 @@ final class AllPlayersDelivery {
         return true;
     }
 
-    /** Number of open events; for tests. */
+    /** Number of open events, for tests. */
     synchronized int openEvents() {
         return open.size();
     }

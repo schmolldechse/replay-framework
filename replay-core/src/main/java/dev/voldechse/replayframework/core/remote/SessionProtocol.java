@@ -8,7 +8,7 @@ import java.util.concurrent.CompletionStage;
 
 /**
  * What the browsers of one session can ask for. Every request has a
- * {@code type} and a number, {@code request}; the session answers with the
+ * {@code type} and a number, {@code request}. The session answers with the
  * same number. One instance serves one session and is closed with it.
  */
 public interface SessionProtocol extends AutoCloseable {
@@ -34,7 +34,7 @@ public interface SessionProtocol extends AutoCloseable {
      * @param type the type of the request
      * @param request the whole request
      * @return what answers it
-     * @throws IOException when the protocol has no such request; the browser
+     * @throws IOException when the protocol has no such request, the browser
      *                     is then closed, as for any runtime exception
      */
     Query read(String type, Document request) throws IOException;

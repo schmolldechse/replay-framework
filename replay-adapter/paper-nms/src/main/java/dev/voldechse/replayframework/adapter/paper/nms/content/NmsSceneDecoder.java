@@ -61,7 +61,7 @@ import org.bukkit.potion.PotionEffect;
  * Turns Paper packets into the changes of the shared scene model.
  *
  * <p>The packets of an entity are decoded only when the scene knows the
- * entity; the entity ID is read from the payload for that. What packets carry
+ * entity. The entity ID is read from the payload for that. What packets carry
  * in another shape in other versions comes from {@link MinecraftAccess}.</p>
  */
 final class NmsSceneDecoder implements SceneDecoder {

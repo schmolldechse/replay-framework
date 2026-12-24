@@ -7,13 +7,12 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * A replay opened for reading. It answers what was recorded at any position,
- * without a viewer and without a playback: nobody has to be online.
+ * A replay opened for reading. It can be read at any position without a viewer and without a
+ * playback.
  *
- * <p>There is nothing to close. The object holds memory only, a few of the
- * parts it read last, and gives it back once nobody refers to it anymore.
- * When the replay is deleted, that memory is dropped too, and every question
- * asked from then on fails with {@link
+ * <p>There is nothing to close. The object only holds memory for the parts that were read last. It
+ * does not have to be closed. When the replay is deleted, that memory is dropped too, and every
+ * question asked from then on fails with {@link
  * dev.voldechse.replayframework.api.replay.ReplayNotFoundException}.</p>
  *
  * @since 1.0
@@ -43,8 +42,8 @@ public interface RecordedReplay {
     Duration duration();
 
     /**
-     * Returns the worlds the replay shows something of. It is empty when
-     * nobody was there while it was recorded.
+     * Returns the worlds the replay shows something of. It is empty if there was no followed player
+     * during the recording.
      *
      * @return the recorded worlds
      */
@@ -52,7 +51,7 @@ public interface RecordedReplay {
 
     /**
      * Returns the players and entities the replay keeps a state of. Each has
-     * one only while it was part of the recording; see {@link
+     * one only while it was part of the recording. See {@link
      * ReplayMoment#state(RecordedSubject)}.
      *
      * @return the recorded subjects
@@ -71,10 +70,9 @@ public interface RecordedReplay {
     Set<MissingEntry> missingEntries();
 
     /**
-     * Returns the replay at a position. Nothing is read until the moment is
-     * asked something.
+     * Returns the replay at a position. Nothing is read before the first question to the moment.
      *
-     * @param position a position in the replay; clamped to its duration
+     * @param position a position in the replay, clamped to its duration
      * @return the replay at that position
      * @throws IllegalArgumentException when the position is negative
      */

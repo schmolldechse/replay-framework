@@ -1,5 +1,5 @@
 // The documents opened from files in this browser: a report and a session
-// dump. They stay here; nothing is uploaded. Linked reports and live sessions
+// dump. They stay here. Nothing is uploaded. Linked reports and live sessions
 // do not pass through it.
 import { goto } from "$app/navigation";
 import { createContext } from "svelte";

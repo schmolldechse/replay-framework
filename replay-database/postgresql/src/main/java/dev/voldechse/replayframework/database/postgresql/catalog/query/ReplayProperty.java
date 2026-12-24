@@ -29,7 +29,7 @@ import org.jooq.impl.SQLDataType;
  *
  * @param field what the database compares
  * @param codec how a value stands in a document, such as a cursor
- * @param optional whether a replay may have none; it then comes after all others
+ * @param optional whether a replay may have none, it then comes after all others
  * @param <T> the type by which the database compares
  */
 record ReplayProperty<T>(Field<T> field, Codec<T> codec, boolean optional) {

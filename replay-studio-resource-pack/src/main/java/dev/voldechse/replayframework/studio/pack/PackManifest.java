@@ -15,7 +15,7 @@ import java.util.Set;
 
 /**
  * What {@code art/render.ts} declares: the images with their size in units, the dialog layouts and
- * the fonts. Read from {@code generated/pack.json}; file paths in it are relative to that file.
+ * the fonts. Read from {@code generated/pack.json}. File paths in it are relative to that file.
  *
  * @param namespace the namespace of the pack's assets
  * @param scale pixels per unit in the images
@@ -55,7 +55,7 @@ public record PackManifest(String namespace, int scale, List<Image> images, List
     /**
      * @param size the em in units
      * @param oversample rasterisation per unit
-     * @param shift x and y in units; positive y moves down
+     * @param shift x and y in units, positive y moves down
      */
     public record Typeface(String name, String file, String license, double size, double oversample, int[] shift) {
     }

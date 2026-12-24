@@ -16,7 +16,7 @@ import java.util.UUID;
  * Immutable request used to start one recording session.
  *
  * <p>In a scope that follows players, the participants are the players it
- * follows; an empty set follows all of them. Other players and entities near
+ * follows. An empty set follows all of them. Other players and entities near
  * them are recorded too. In a scope of regions only, participants change
  * nothing. The recording is not bound to a viewer or to the connection that
  * started it.</p>
@@ -113,7 +113,7 @@ public final class RecordingRequest {
     /**
      * Returns the UUIDs of the players the recording follows.
      *
-     * @return immutable UUID set; empty means every player in the scope
+     * @return immutable UUID set, empty means every player in the scope
      */
     public Set<UUID> participants() {
         return participants;
@@ -201,7 +201,7 @@ public final class RecordingRequest {
         /**
          * Replaces the selected participant set with a defensive copy.
          *
-         * @param participants player UUIDs; an empty collection selects all captured players
+         * @param participants player UUIDs, an empty collection selects all captured players
          * @return this builder
          */
         public Builder participants(Collection<UUID> participants) {

@@ -7,9 +7,9 @@ import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
 /**
- * The one thread something belongs to. What it owns needs no locks, because
- * nobody else touches it: others hand work to the owner, and what blocks runs
- * elsewhere and comes back to it.
+ * The one thread something belongs to. Its objects need no locks, because only this thread uses
+ * them. Other threads hand work to the owner. Blocking work runs on other threads and returns its
+ * result to the owner.
  */
 public interface Owner extends Executor {
 
@@ -20,7 +20,7 @@ public interface Owner extends Executor {
      * Sets what the owner does by itself.
      *
      * @param pass runs after every piece of work and returns after how many nanoseconds to run again
-     * @param failed is told of anything that work or a pass threw; it must not throw
+     * @param failed is told of anything that work or a pass threw, it must not throw
      */
     void bind(LongSupplier pass, Consumer<Throwable> failed);
 
@@ -37,8 +37,8 @@ public interface Owner extends Executor {
     <T> void elsewhere(Callable<T> work, BiConsumer<? super T, Throwable> then);
 
     /**
-     * Ends the owner after the work it is doing; called by that work.
-     * Whatever still runs elsewhere is interrupted.
+     * Ends the owner after the work it is doing. Called by that work. Work on other threads is
+     * interrupted.
      */
     void end();
 }

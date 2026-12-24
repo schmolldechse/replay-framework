@@ -45,7 +45,7 @@ final class SetBorderWarningDistancePacketDefinition extends RebuildingPacketDef
 
     @Override
     protected ClientboundSetBorderWarningDistancePacket rebuild(Value value) {
-        // Paper exposes only a WorldBorder constructor; decode this packet's
+        // Paper exposes only a WorldBorder constructor. Decode this packet's
         // exact VarInt field rather than sourcing unrelated live border state.
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {

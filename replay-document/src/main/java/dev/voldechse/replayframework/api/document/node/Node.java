@@ -8,7 +8,7 @@ import dev.voldechse.replayframework.api.document.DocumentException;
  * ({@link ArrayNode}), a scalar ({@link ValueNode}) or null ({@link NullNode}).
  *
  * <p>The tree knows no format. A {@code format.DocumentFormat} turns it into
- * text and back; today that format is JSON. Every node is immutable and may be shared
+ * text and back. Today that format is JSON. Every node is immutable and may be shared
  * between threads.</p>
  */
 public sealed interface Node permits Document, ArrayNode, ValueNode, NullNode {

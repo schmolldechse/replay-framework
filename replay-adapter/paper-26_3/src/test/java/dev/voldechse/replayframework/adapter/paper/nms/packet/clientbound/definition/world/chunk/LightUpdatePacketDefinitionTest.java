@@ -334,7 +334,7 @@ final class LightUpdatePacketDefinitionTest {
         }
     }
 
-    /** Paper 26.3 writes a bit set as a byte array (VarInt length, bytes); 26.2 used longs. */
+    /** Paper 26.3 writes a bit set as a byte array (VarInt length, bytes). 26.2 used longs. */
     private static BitSet readBitSet(ByteBuf input) {
         int count = readVarInt(input);
         byte[] bytes = new byte[count];

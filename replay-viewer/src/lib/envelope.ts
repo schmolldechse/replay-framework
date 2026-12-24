@@ -1,7 +1,7 @@
 // Opens a .replayreport, the format ReportEnvelope writes on the server:
 // "RFR1", version 1, a 12 byte nonce, then AES-256-GCM over the gzipped
 // report with magic and version authenticated. Decryption uses the
-// browser's Web Crypto API; the key never leaves the page.
+// browser's Web Crypto API. The key never leaves the page.
 
 import { fromBase64, gunzipText, TooLargeError } from "./bytes";
 

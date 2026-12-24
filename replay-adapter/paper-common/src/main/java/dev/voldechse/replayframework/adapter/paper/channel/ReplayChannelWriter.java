@@ -21,7 +21,7 @@ import java.util.function.Consumer;
  * placed around it, the viewer gate and the clientbound tap, so replay
  * packets are neither changed, suppressed nor recorded again.</p>
  *
- * <p>Writes and flushes may come from any thread; they run on the
+ * <p>Writes and flushes may come from any thread. They run on the
  * connection's event loop in the order they were made. The anchor also
  * reports when the connection's writability changes and when it closes, so
  * the replay can wait for the connection instead of filling its write
@@ -34,7 +34,6 @@ public final class ReplayChannelWriter {
         /** The connection became writable, or stopped being writable. */
         void writabilityChanged();
 
-        /** The connection closed. */
         void closed();
     }
 
@@ -53,7 +52,7 @@ public final class ReplayChannelWriter {
         this.connection = Objects.requireNonNull(connection, "connection");
     }
 
-    /** Adds the anchor; runs on the event loop before any write made afterwards. */
+    /** Adds the anchor. Runs on the event loop before any write made afterwards. */
     public void install() {
         onEventLoop(() -> {
             ChannelPipeline pipeline = channel.pipeline();
@@ -173,7 +172,7 @@ public final class ReplayChannelWriter {
 
     /**
      * Marks where replay bytes enter the pipeline and reports the connection's
-     * writability and close; passes everything on unchanged.
+     * writability and close. Passes everything on unchanged.
      */
     static final class Anchor extends ChannelDuplexHandler {
 

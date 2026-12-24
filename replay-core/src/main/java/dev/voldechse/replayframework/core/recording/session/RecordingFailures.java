@@ -15,7 +15,7 @@ import java.util.function.Consumer;
 /**
  * What follows a failed recording outside its session: the failure events,
  * the release of its lease and the catalog transition to FAILED. All of it
- * is best effort; the live session is already failed when it runs.
+ * is best effort. The live session is already failed when it runs.
  */
 final class RecordingFailures {
     private final ReplayRepository replayRepository;
@@ -25,7 +25,7 @@ final class RecordingFailures {
 
     /**
      * @param executor runs what callers must not wait for
-     * @param events publishes an event; it must not throw
+     * @param events publishes an event, it must not throw
      */
     RecordingFailures(
             ReplayRepository replayRepository,
@@ -63,7 +63,7 @@ final class RecordingFailures {
 
     /**
      * Gives the lease of a failed recording back and records the failure in
-     * the catalog. Blocks; a failure of either changes nothing for the caller.
+     * the catalog. Blocks. A failure of either changes nothing for the caller.
      */
     void settle(ReplayId replayId, ReplayFailureCode code, String description) {
         try {
@@ -85,9 +85,8 @@ final class RecordingFailures {
     }
 
     /**
-     * Moves the catalog row to FAILED from whatever unfinished state it has.
-     * Blocks. The session is failed whether this succeeds or not, so a
-     * database that is away is not reported again.
+     * Moves the catalog row to FAILED from any unfinished state. Blocks. The session is failed
+     * whether this succeeds or not, so a database that is away is not reported again.
      */
     private void persist(ReplayId replayId, ReplayFailureCode code, String description) {
         try {

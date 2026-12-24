@@ -9,11 +9,10 @@ import java.util.Collections;
 /**
  * Whether this server can play a replay, and if not, why.
  *
- * <p>A replay is playable when its format is supported, the active adapter is
- * the one it was recorded with and plays recordings of its protocol, and the
- * store that holds its files is configured on this server and answers. Every
- * other result names what is missing, so a replay browser can say why a replay
- * cannot be played before a viewer tries. See {@code docs/format-versioning.md}.</p>
+ * <p>A replay is playable when its format is supported, the active adapter is the one it was
+ * recorded with and plays recordings of its protocol, and the store that holds its files is
+ * configured on this server and answers. Every other result names what is missing, so a replay
+ * browser can say why a replay cannot be played before a viewer tries. </p>
  */
 public sealed interface ReplayCompatibility {
 

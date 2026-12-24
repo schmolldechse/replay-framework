@@ -62,7 +62,7 @@ final class UpdateAttributesPacketDefinition extends RebuildingPacketDefinition<
 
     @Override
     protected ClientboundUpdateAttributesPacket rebuild(Value value) {
-        // Paper exposes a collection-of-AttributeInstance constructor; the snapshot-list
+        // Paper exposes a collection-of-AttributeInstance constructor. The snapshot-list
         // constructor is private. Persistence is not part of this packet's wire shape, so
         // transient modifiers preserve the same synced modifier values without extra state.
         List<AttributeInstance> attributes = value.attributes().stream()
@@ -77,7 +77,7 @@ final class UpdateAttributesPacketDefinition extends RebuildingPacketDefinition<
         return new AttributeInstance(value.attribute(), ignored -> {}) {
             @Override
             public double getBaseValue() {
-                // setBaseValue considers -0.0 equal to +0.0; the packet wire value does not.
+                // setBaseValue considers -0.0 equal to +0.0. The packet wire value does not.
                 return value.baseValue();
             }
 

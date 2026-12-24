@@ -18,7 +18,7 @@ tasks.jar {
         attributes(
             "Premain-Class" to "dev.voldechse.replayframework.hook.HookAgent",
             "Boot-Class-Path" to jarName,
-            // The plugin runs with the agent of its own version only.
+            // The plugin only runs with the agent of the same version.
             "Implementation-Version" to project.version,
         )
     }

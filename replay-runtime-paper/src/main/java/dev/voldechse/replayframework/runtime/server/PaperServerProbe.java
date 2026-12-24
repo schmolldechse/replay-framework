@@ -34,7 +34,7 @@ public final class PaperServerProbe implements ServerProbe, Listener {
     /**
      * Creates the probe and starts it on the server thread.
      *
-     * @param plugin the runtime plugin; the probe stops with it
+     * @param plugin the runtime plugin, the probe stops with it
      */
     public PaperServerProbe(JavaPlugin plugin) {
         Objects.requireNonNull(plugin, "plugin");

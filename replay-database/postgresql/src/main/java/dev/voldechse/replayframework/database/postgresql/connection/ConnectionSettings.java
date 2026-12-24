@@ -7,7 +7,7 @@ import java.util.Objects;
  * Where the database is, and what a connection of the running plugin may cost.
  *
  * @param socketTimeout ends a call the server does not answer
- * @param statementTimeout makes the server stop a statement; migrations are exempt
+ * @param statementTimeout makes the server stop a statement, migrations are exempt
  */
 public record ConnectionSettings(
         String jdbcUrl,

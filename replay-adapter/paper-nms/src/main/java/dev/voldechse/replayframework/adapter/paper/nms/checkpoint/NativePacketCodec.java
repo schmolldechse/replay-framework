@@ -143,7 +143,7 @@ public final class NativePacketCodec
                                 "synthetic state packet ID is not registered: " + packetId,
                                 null));
                 // Sampled self-entity state is STATEFUL (position, head rotation,
-                // equipment); the sampled arm swing is the EPHEMERAL animate packet.
+                // equipment). The sampled arm swing is the EPHEMERAL animate packet.
                 if (!descriptor.replayable()
                         || (descriptor.disposition() != PacketDisposition.STATEFUL
                                 && descriptor.disposition() != PacketDisposition.EPHEMERAL)) {

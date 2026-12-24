@@ -15,11 +15,11 @@ import java.util.function.Function;
  *
  * <p>The tap sits directly before {@link PipelineNames#PACKET_HANDLER}, the
  * tail of the pipeline, where every packet the server writes enters. It
- * hands each packet object to a listener and passes it on unchanged; it
+ * hands each packet object to a listener and passes it on unchanged. It
  * never changes, drops or delays a packet. A bundle is handed over as its
  * packets, the way the client receives them. Bytes another component writes
  * into the pipeline are not handed over. The server also passes other
- * messages through the pipeline; the listener receives them and must ignore
+ * messages through the pipeline. The listener receives them and must ignore
  * everything that is not a packet of its version.</p>
  *
  * <p>Packets are seen before they are encoded, so a listener reads the
@@ -37,7 +37,7 @@ public final class ClientboundTap extends ChannelDuplexHandler {
      * @param unbundle the packets of a bundle, or the packet itself
      * @param listener receives every packet object on the connection's event loop
      * @param closed runs once when the connection closes
-     * @param failures receives listener failures; the packet passes on regardless
+     * @param failures receives listener failures, the packet passes on regardless
      */
     public ClientboundTap(
             Function<Object, List<Object>> unbundle,
@@ -50,7 +50,7 @@ public final class ClientboundTap extends ChannelDuplexHandler {
         this.failures = Objects.requireNonNull(failures, "failures");
     }
 
-    /** Adds the tap to a pipeline once; does nothing when it is there or the pipeline has no server connection. */
+    /** Adds the tap to a pipeline once. Does nothing when it is there or the pipeline has no server connection. */
     public static void install(ChannelPipeline pipeline, ClientboundTap tap) {
         if (pipeline.get(PipelineNames.CLIENTBOUND_TAP) == null
                 && pipeline.get(PipelineNames.PACKET_HANDLER) != null) {

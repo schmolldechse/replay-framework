@@ -93,7 +93,7 @@ public final class ReplayShutdownCoordinator {
                 snapshot());
     }
 
-    /** Runs steps at the same time; returns whether all of them ended in the given time. */
+    /** Runs steps at the same time. Returns whether all of them ended in the given time. */
     private static boolean runWithin(Duration time, Step... steps) {
         long deadline = System.nanoTime() + time.toNanos();
         List<Thread> threads = Arrays.stream(steps)
@@ -112,7 +112,7 @@ public final class ReplayShutdownCoordinator {
         return ended;
     }
 
-    /** A step that fails does not keep the next ones from running; whoever owns the work reported it. */
+    /** The next steps also run when one fails. The failure was already reported. */
     private static void attempt(Step step) {
         try {
             step.run();

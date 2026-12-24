@@ -209,7 +209,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
     /**
      * Captures one packet object a player is sent, on the connection's event
      * loop. Only PLAY packets of a player in the game are recorded. The
-     * packet is encoded once, for the frame; its definition reads the object
+     * packet is encoded once, for the frame. Its definition reads the object
      * itself.
      */
     private void capture(Channel channel, Object message) {
@@ -253,7 +253,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
                         captureState.world(connectionId).orElse(null))) {
                     publish = false;
                 } else if (definition.distribution().observable()) {
-                    // The scene comes from the virtual observers; a connection
+                    // The scene comes from the virtual observers. A connection
                     // only adds what no observer receives.
                     publish = false;
                 } else if (definition.recordedFromPlayers()) {
@@ -287,10 +287,9 @@ public final class PaperCaptureBridge implements CaptureBridge {
     }
 
     /**
-     * A packet could not be captured. The recordings running now lack it and
-     * fail; the bridge stays installed, so the next recording starts from a
-     * clean state. Only a failure that shows the adapter does not fit the
-     * server ends the bridge.
+     * A packet could not be captured. The running recordings are incomplete without it and fail.
+     * The bridge stays installed, so the next recording starts from a clean state. Only a failure
+     * that shows the adapter does not fit the server ends the bridge.
      */
     private void packetFailed(Throwable failure) {
         Objects.requireNonNull(failure, "failure");
@@ -311,7 +310,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
 
     /**
      * Publishes one packet of an Argus scene. The scene is already merged, so
-     * neither recipient suppression nor copy deduplication applies; the
+     * neither recipient suppression nor copy deduplication applies. The
      * packet definition still supplies the capture context.
      */
     private void publishObserved(UUID observationId, UUID sceneId, String world, Object packet) {
@@ -463,9 +462,8 @@ public final class PaperCaptureBridge implements CaptureBridge {
     }
 
     /**
-     * Publishes a packet no eye received, once for every watch that covers
-     * it. A packet of its whole world has no position; one that applies in
-     * every world goes to every watch that sees anything.
+     * Publishes a packet no eye received, once for every watch that covers it. A packet of its
+     * whole world has no position. A packet for all worlds goes to every watch with a coverage.
      */
     private void publishCovered(
             CaptureBridge.PacketSink publishSink,
@@ -672,7 +670,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
         NEW,
         /** The connection handlers and Argus are active. */
         INSTALLED,
-        /** Capture integrity failed; active recordings must fail. */
+        /** Capture integrity failed. Active recordings must fail. */
         FAILED,
         /** Expected terminal lifecycle state after uninstall. */
         UNINSTALLED

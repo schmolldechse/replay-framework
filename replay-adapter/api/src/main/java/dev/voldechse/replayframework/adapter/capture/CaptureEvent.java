@@ -5,14 +5,14 @@ import java.util.UUID;
 
 /**
  * One thing an adapter captured for one recording. Every event names the
- * track it belongs to; what it carries is up to the kind of event.
+ * track it belongs to. What it carries is up to the kind of event.
  */
 public sealed interface CaptureEvent permits CapturedPacket, SubjectPresence {
 
     /** When it was captured. */
     CapturePoint at();
 
-    /** The scene observation whose recording it belongs to; no other recording accepts it. */
+    /** The scene observation whose recording it belongs to. No other recording accepts it. */
     UUID observation();
 
     /** The track it belongs to. */

@@ -28,7 +28,6 @@ public final class AtomicFiles {
     /** Writes the content of a file to a stream. */
     @FunctionalInterface
     public interface Content {
-        /** Writes the content. */
         void writeTo(OutputStream output) throws IOException;
     }
 
@@ -57,7 +56,7 @@ public final class AtomicFiles {
     /**
      * Writes a new file atomically.
      *
-     * @param target the final path; must not exist
+     * @param target the final path, must not exist
      * @param content writes the file content
      */
     public static void write(Path target, Content content) throws IOException {

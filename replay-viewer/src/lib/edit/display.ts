@@ -3,7 +3,7 @@ import type { HistoryRevision, Proposal } from "../generated/editor";
 import { DESCRIPTION, TITLE } from "./form";
 import { type Change, changes, parse } from "./value";
 
-/** A field as the person calls it; registered keys are their own name. */
+/** A field as the person calls it. Registered keys are their own name. */
 export const fieldName = (field: string) => (field === TITLE ? "Title" : field === DESCRIPTION ? "Description" : field);
 
 /** Title and description are plain text, compared as a whole. */

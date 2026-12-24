@@ -61,7 +61,7 @@ final class InitializeBorderPacketDefinition extends RebuildingPacketDefinition<
 
     @Override
     protected ClientboundInitializeBorderPacket rebuild(Value value) {
-        // Paper exposes no constructor from these fields; decode the exact
+        // Paper exposes no constructor from these fields. Decode the exact
         // native wire shape to avoid reconstructing a partial WorldBorder.
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {

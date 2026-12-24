@@ -60,7 +60,7 @@ final class RotateHeadPacketDefinition extends RebuildingPacketDefinition<
     }
 
     record Value(int entityId, byte headYaw) {
-        // Keep the quantized angle byte verbatim; converting it to degrees and back is lossy.
+        // Keep the quantized angle byte verbatim. Converting it to degrees and back is lossy.
     }
 
     @Override

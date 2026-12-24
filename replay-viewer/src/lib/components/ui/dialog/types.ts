@@ -22,7 +22,7 @@ export interface DialogRootProps {
 /** A `Button` that opens and closes the dialog. */
 export type DialogTriggerProps = ComponentProps<typeof Button>;
 
-/** A `Button`; without content it is the cross in the corner. */
+/** A `Button`. Without content it is the cross in the corner. */
 export type DialogCloseProps = ComponentProps<typeof Button>;
 
 export interface DialogContentProps extends Omit<HTMLDialogAttributes, "children" | "open" | "closedby" | "aria-modal"> {

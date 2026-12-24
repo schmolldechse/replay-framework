@@ -29,7 +29,6 @@ record PlaybackClock(
         return new PlaybackClock(durationNanos, 0L, 0L, PlaybackSpeed.NORMAL, false);
     }
 
-    /** The position at a time. */
     long positionAt(long nowNanos) {
         if (!running) {
             return positionNanos;

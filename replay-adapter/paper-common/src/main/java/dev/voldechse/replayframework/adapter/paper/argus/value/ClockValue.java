@@ -27,7 +27,7 @@ public abstract class ClockValue<K> implements WatchValue<ClockValue.Reading<K>>
     }
 
     /**
-     * @param rate ticks the clock advances per game tick; zero while it stands
+     * @param rate ticks the clock advances per game tick, zero while it stands
      */
     public record Clock(long totalTicks, float partialTick, float rate) {
     }

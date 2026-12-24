@@ -203,7 +203,7 @@ public final class ReplayMetadataCommands {
     }
 
     /**
-     * Reads the command text as JSON; text that is not JSON, such as {@code pvp}, counts as a
+     * Reads the command text as JSON. Text that is not JSON, such as {@code pvp}, counts as a
      * string, so strings and enum names need no quotes. The type depends on the key, so this
      * cannot be an argument type.
      */

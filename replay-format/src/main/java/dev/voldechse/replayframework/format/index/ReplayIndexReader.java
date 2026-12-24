@@ -22,7 +22,6 @@ public final class ReplayIndexReader {
     /** The least bytes a segment window takes on the wire. */
     private static final long MINIMUM_WINDOW_BYTES = 3L;
 
-    /** Creates a stateless index reader. */
     public ReplayIndexReader() {
     }
 

@@ -1,7 +1,7 @@
 <script lang="ts">
-	// The one page for whatever could not be loaded: the status very large, a
-	// rule, a general sentence and the way back. It takes everything as props, so
-	// that it works without the page that failed.
+	// The page for everything that could not be loaded: the status very large, a rule, a general
+	// sentence and the way back. It takes everything as props, so that it works without the page that
+	// failed.
 	import ArrowRight from "@lucide/svelte/icons/arrow-right";
 	import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
 	import Identity from "../brand/Identity.svelte";

@@ -248,7 +248,7 @@ public interface ReplayEventPublisher {
      * data, a stall for the viewer's connection, a slow segment load or a
      * segment loaded again shortly after it was evicted.
      * Raised once per occurrence, for monitoring and for finding the cause
-     * of slow playback. The kind says what happened; the session's
+     * of slow playback. The kind says what happened. The session's
      * {@link dev.voldechse.replayframework.api.playback.PlaybackSession#metrics()}
      * give the measurements around it.
      *
@@ -341,7 +341,7 @@ public interface ReplayEventPublisher {
 
     /**
      * A playback session opened: its scene is built and it accepts commands.
-     * Raised once per session when its open stage completes; the session is
+     * Raised once per session when its open stage completes. The session is
      * then paused at the start.
      *
      * @param sessionId playback session identifier
@@ -368,7 +368,7 @@ public interface ReplayEventPublisher {
 
     /**
      * A playback session ended and released its viewer. Raised once per
-     * session. Reaching the end of the recording is not a completion; it is a
+     * session. Reaching the end of the recording is not a completion. It is a
      * {@link PlaybackStatusChanged} to {@link PlaybackStatus#ENDED}.
      *
      * <p>When {@link PlaybackEndReason#deliveredSynchronously()} is true for

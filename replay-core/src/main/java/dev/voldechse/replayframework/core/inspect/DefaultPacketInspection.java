@@ -36,7 +36,7 @@ import java.util.function.Consumer;
  */
 final class DefaultPacketInspection implements PacketInspection {
 
-    /** Most segments one page reads; a rare packet type takes several pages. */
+    /** Most segments one page reads. A rare packet type takes several pages. */
     static final int SEGMENTS_PER_PAGE = 4;
     /** Decoded segments kept in memory. */
     private static final int KEPT_SEGMENTS = 2;
@@ -233,7 +233,7 @@ final class DefaultPacketInspection implements PacketInspection {
         throw new IllegalArgumentException("the track has no segment " + ordinal);
     }
 
-    /** The decoded frames of a segment; pages next to each other need the same one. */
+    /** The decoded frames of a segment. Pages next to each other need the same one. */
     private List<RawPacketFrame> frames(TrackSpec track, SegmentCache.SegmentRef segment) throws IOException {
         SegmentKey key = new SegmentKey(track.id().value(), segment.ordinal());
         List<RawPacketFrame> known = segments.get(key);

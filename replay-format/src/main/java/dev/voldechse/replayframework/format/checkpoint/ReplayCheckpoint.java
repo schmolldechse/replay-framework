@@ -28,9 +28,9 @@ import java.util.Set;
  * reads.</p>
  *
  * @param ordinal the ordinal of the barrier
- * @param base the ordinal of the checkpoint that has the parts this one only names; empty when it holds all
+ * @param base the ordinal of the checkpoint that has the parts this one only names, empty when it holds all
  * @param state the parts of the state, in the order they are applied
- * @param window what was captured while the state was read, in capture order; its
+ * @param window what was captured while the state was read, in capture order, its
  *               time counts from the opening of the window
  */
 public record ReplayCheckpoint(
@@ -98,7 +98,7 @@ public record ReplayCheckpoint(
         return new ReplayCheckpoint(ordinal, resolved, window);
     }
 
-    /** The packets this checkpoint holds itself, in the order they are applied; all of them when it has no base. */
+    /** The packets this checkpoint holds itself, in the order they are applied. All of them when it has no base. */
     public List<RawPacketFrame> frames() {
         List<RawPacketFrame> frames = new ArrayList<>();
         state.forEach(part -> frames.addAll(part.frames()));

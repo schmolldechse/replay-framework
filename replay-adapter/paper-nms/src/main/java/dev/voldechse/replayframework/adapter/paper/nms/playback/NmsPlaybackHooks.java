@@ -113,7 +113,7 @@ public final class NmsPlaybackHooks implements PlaybackHooks {
                         version.minecraft()));
     }
 
-    /** The descriptor of a live clientbound packet object, by its type; no encoding needed. */
+    /** The descriptor of a live clientbound packet object, by its type. No encoding needed. */
     Optional<PacketDescriptor> classify(Object livePacket) {
         if (!(livePacket instanceof Packet<?> packet)
                 || packet.type() == null
@@ -123,7 +123,6 @@ public final class NmsPlaybackHooks implements PlaybackHooks {
         return registry.find(CLIENTBOUND_PREFIX + packet.type().id());
     }
 
-    /** The parts of one viewer. */
     private final class Parts implements ViewerParts {
         private final PacketCodec<Object> codec;
         private final ViewResetter resetter;

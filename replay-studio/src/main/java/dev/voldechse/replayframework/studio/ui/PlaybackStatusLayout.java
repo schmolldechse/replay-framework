@@ -16,8 +16,8 @@ import net.kyori.adventure.text.format.TextColor;
 
 /**
  * Builds the playback overlay of the action bar: a dark band with the state, the time, the speed
- * and a thin track. The band lies under the text, so that the text reads on any ground; the images
- * come from the pack (see {@code art/overlay/pieces.ts}).
+ * and a thin track. The band is behind the text, so that the text is readable on every background.
+ * The images come from the pack (see {@code art/overlay/pieces.ts}).
  */
 final class PlaybackStatusLayout {
 
@@ -69,7 +69,7 @@ final class PlaybackStatusLayout {
                 .build();
     }
 
-    /** One dot on the track for each marker; of two markers on the same column the first wins. */
+    /** One dot on the track for each marker. If two markers are in the same column, the first one is drawn. */
     private Component ticks(Duration duration, List<PlaybackMarkers.Tick> ticks) {
         if (ticks.isEmpty() || duration.isZero()) {
             return Component.empty();

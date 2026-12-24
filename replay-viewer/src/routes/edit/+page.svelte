@@ -199,7 +199,7 @@
 		gap: 16px;
 	}
 
-	/* The header says where one is. */
+	/* The header shows the current page. */
 	h1 {
 		position: absolute;
 		width: 1px;
@@ -272,7 +272,7 @@
 		flex-direction: column;
 		gap: 16px;
 		overflow: auto;
-		/* The history is a list of its own height: it fills what the confirmation leaves. */
+		/* The history fills the space that the confirmation leaves. */
 		--revisions-height: none;
 	}
 

@@ -17,7 +17,7 @@ public final class NmsEffects {
     private NmsEffects() {
     }
 
-    /** What an entity has now; nothing when it cannot have any. */
+    /** The current effects of an entity. */
     public static Collection<MobEffectInstance> of(Entity entity) {
         return entity instanceof LivingEntity living ? living.getActiveEffects() : List.of();
     }

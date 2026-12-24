@@ -106,7 +106,7 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
         }
     }
 
-    /** What the list shows; a change of a filter starts again at the first page. */
+    /** What the list shows. A change of a filter starts again at the first page. */
     record State(Period period, Length length, Availability availability, Sort sort, String text, int page,
             List<String> cursors, ReplayPage<ReplaySummary> result, boolean failed, boolean privileged,
             boolean canPlay) {

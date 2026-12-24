@@ -22,7 +22,7 @@ public enum StudioPermission {
     RECORD_START("replay.record.start", "Start a recording"),
     /** Ending a recording. */
     RECORD_STOP("replay.record.stop", "Stop a recording"),
-    /** Deleting a replay for good. */
+    /** Deleting a replay permanently. */
     DELETE("replay.delete", "Delete replays for good"),
     /** The metadata values of a replay and their history. */
     METADATA_READ("replay.metadata.read", "Read the metadata of replays and its history"),
@@ -43,7 +43,7 @@ public enum StudioPermission {
         this.description = description;
     }
 
-    /** Tells the server about every permission, so that permission plugins can offer them. */
+    /** Registers every permission, so that permission plugins can list them. */
     public static void register(PluginManager plugins) {
         for (StudioPermission permission : values()) {
             // Still known after Studio was disabled and enabled again.
@@ -59,7 +59,7 @@ public enum StudioPermission {
         return node;
     }
 
-    /** Whether somebody may do this. */
+    /** Whether the player or console has this permission. */
     public boolean heldBy(Permissible who) {
         return Objects.requireNonNull(who, "who").hasPermission(node);
     }

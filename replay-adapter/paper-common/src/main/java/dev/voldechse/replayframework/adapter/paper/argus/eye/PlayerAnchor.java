@@ -11,7 +11,7 @@ import java.util.UUID;
  * @param x block-space X of the player
  * @param y block-space Y of the player
  * @param z block-space Z of the player
- * @param alive whether the player is alive; a dead player's eye stays put
+ * @param alive whether the player is alive, a dead player's eye stays put
  * @param viewDistance the chunk radius the server sends to the player
  */
 public record PlayerAnchor(

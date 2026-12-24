@@ -6,7 +6,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * The viewer already watches a replay; close that session first.
+ * The viewer already watches a replay. Close that session first.
  *
  * @since 1.0
  */

@@ -11,7 +11,7 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
 
-/** A storage that only knows its identity; a test overrides what it is about. */
+/** A storage that only has an identity. Tests override the methods they need. */
 public class FakeStorage implements ReplayStorage {
 
     private final StoreId identity;

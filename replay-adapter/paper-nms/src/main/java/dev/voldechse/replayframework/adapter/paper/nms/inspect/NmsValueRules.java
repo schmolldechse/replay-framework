@@ -32,8 +32,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Game types whose fields would not say what they are: references into
- * registries show their key, and text, NBT and items their content.
+ * Game types that need a readable form. References to registries are shown with their key, and
+ * text, NBT and items with their content.
  */
 final class NmsValueRules {
 

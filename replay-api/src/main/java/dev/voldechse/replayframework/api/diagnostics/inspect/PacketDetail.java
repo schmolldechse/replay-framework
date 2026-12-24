@@ -9,7 +9,7 @@ import java.util.Optional;
  * @param summary its metadata
  * @param world world of the packet, when it belongs to one
  * @param payload the first bytes of the payload, up to {@value #MAX_PAYLOAD}
- * @param fields the decoded packet; empty when it could not be decoded
+ * @param fields the decoded packet, empty when it could not be decoded
  * @param undecoded why there are no fields
  */
 public record PacketDetail(

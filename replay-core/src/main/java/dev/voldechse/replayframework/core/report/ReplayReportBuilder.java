@@ -72,7 +72,7 @@ public final class ReplayReportBuilder {
             try {
                 manifests.write(copy.resolve("manifest.json"), replay.manifest());
                 for (ReplayManifest.ArtifactFile file : replay.manifest().files()) {
-                    // A file the store does not have stays missing, and the report says so.
+                    // A file that is missing in the store is listed as missing in the report.
                     reader.copyUnverified(replay, file, copy.resolve(file.path()));
                 }
                 return new ReplayReportCodec().encode(new ReplayAnalyzer(generator, ReplayAnalyzer.DEFAULT_BUCKET)
@@ -101,7 +101,7 @@ public final class ReplayReportBuilder {
                 }
             });
         } catch (IOException exception) {
-            // The report was asked for; a leftover copy must not fail it.
+            // The report was asked for. A leftover copy must not fail it.
             LOGGER.log(System.Logger.Level.WARNING, "could not delete the report workspace " + directory, exception);
         }
     }

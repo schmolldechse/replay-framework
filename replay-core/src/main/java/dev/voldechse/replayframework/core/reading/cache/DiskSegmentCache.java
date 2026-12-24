@@ -106,7 +106,7 @@ public final class DiskSegmentCache implements SegmentCache, LocalReplayData, Au
 
     /**
      * Makes the disk the single source of the cache's contents: no download can be running when
-     * the cache is created, so every inflight file is a leftover; the complete segments enter the
+     * the cache is created, so every inflight file is a leftover. The complete segments enter the
      * index oldest first and the budget is enforced before the first lookup.
      */
     private void adoptDisk() {
@@ -139,7 +139,7 @@ public final class DiskSegmentCache implements SegmentCache, LocalReplayData, Au
         }
     }
 
-    /** The segments in the directory of a replay; what is none is deleted, and so is an empty directory. */
+    /** The segments in the directory of a replay. Other files are deleted, and so is an empty directory. */
     private List<Stored> storedSegments(ReplayId replay, Path directory) throws IOException {
         List<Stored> stored = new ArrayList<>();
         try (var files = Files.newDirectoryStream(directory)) {
@@ -199,7 +199,7 @@ public final class DiskSegmentCache implements SegmentCache, LocalReplayData, Au
         }
     }
 
-    /** Removes the segments of a deleted replay; one that is being read goes when it is released. */
+    /** Removes the segments of a deleted replay. A segment that is being read is removed when it is released. */
     @Override
     public void drop(ReplayId replay) {
         synchronized (lock) {
@@ -318,7 +318,7 @@ public final class DiskSegmentCache implements SegmentCache, LocalReplayData, Au
         }
     }
 
-    /** Downloads a segment; the entry is held for the caller. */
+    /** Downloads a segment. The entry is held for the caller. */
     private CacheEntry fetch(
             ReplayArtifactReader.VerifiedReplay replay,
             ReplayManifest.ArtifactFile artifact) throws IOException {
@@ -338,7 +338,7 @@ public final class DiskSegmentCache implements SegmentCache, LocalReplayData, Au
         }
     }
 
-    /** Takes a verified download into the cache; one that does not fit stays where it is until it is released. */
+    /** Takes a verified download into the cache. One that does not fit stays where it is until it is released. */
     private CacheEntry register(SegmentKey key, long sizeBytes, Path download) throws IOException {
         synchronized (lock) {
             requireOpen();
@@ -376,8 +376,8 @@ public final class DiskSegmentCache implements SegmentCache, LocalReplayData, Au
     }
 
     /**
-     * Deletes the file of an entry the cache no longer has, once nobody reads
-     * it. The caller holds the lock.
+     * Deletes the file of an entry the cache no longer has, when it is no longer read. The caller
+     * holds the lock.
      */
     private void deleteUnused(CacheEntry entry) {
         if (entry.leases > 0) {
@@ -415,7 +415,7 @@ public final class DiskSegmentCache implements SegmentCache, LocalReplayData, Au
         return new SegmentKey(replay.replayId(), artifact.sha256());
     }
 
-    /** Where a segment is kept; creates the directory of its replay. */
+    /** Where a segment is kept. Creates the directory of its replay. */
     private Path persistentPath(SegmentKey key) throws IOException {
         if (!key.sha256().matches("[0-9a-f]{64}")) {
             throw new IllegalArgumentException("segment SHA-256 is not canonical");

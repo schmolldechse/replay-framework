@@ -122,7 +122,7 @@ class SceneModelTest {
                 new SceneChange.Modifier(SceneChange.Modifier.Operation.MULTIPLY_BASE, 0.5),
                 new SceneChange.Modifier(SceneChange.Modifier.Operation.ADD, 4))));
 
-        // (20 + 4) = 24; + 24 * 0.5 = 36; * 1.5 = 54
+        // (20 + 4) = 24. + 24 * 0.5 = 36. * 1.5 = 54
         assertEquals(OptionalDouble.of(54), scene.entity(7).orElseThrow().maxHealth());
     }
 

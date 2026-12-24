@@ -8,7 +8,7 @@ import java.util.Optional;
  * One page of packets.
  *
  * @param packets the matching packets in recording order
- * @param next where the next page continues; empty after the last one
+ * @param next where the next page continues, empty after the last one
  */
 public record PacketPage(List<PacketSummary> packets, Optional<PacketRef> next) {
 

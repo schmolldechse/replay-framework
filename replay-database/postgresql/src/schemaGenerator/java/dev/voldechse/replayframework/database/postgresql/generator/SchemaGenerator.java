@@ -99,7 +99,7 @@ public final class SchemaGenerator {
         }
     }
 
-    /** Columns that hold the UUID inside a type of its own, so that no ID is taken for another. */
+    /** Columns that hold the UUID inside a type of its own, so that IDs of different types cannot be confused. */
     private static ForcedType identifier(String type, String columns) {
         return new ForcedType()
                 .withUserType(type)

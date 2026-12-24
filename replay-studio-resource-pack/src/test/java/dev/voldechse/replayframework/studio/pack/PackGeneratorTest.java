@@ -31,7 +31,7 @@ class PackGeneratorTest {
         assertEquals("test:gui", layout.getProperty("font"));
         assertEquals("panel_main", layout.getProperty("layout.main.panel"));
         assertEquals("body:10:80:1:3", layout.getProperty("layout.main.regions"));
-        // 300 wide: two tiles of 150 in a row; 270 high: two rows of 135
+        // 300 wide: two tiles of 150 in a row. 270 high: two rows of 135
         assertEquals("300:270:135:|", layout.getProperty("image.panel_main"));
         assertEquals("16:9:9:", layout.getProperty("image.dot"));
         assertEquals("100:16:16:", layout.getProperty("image.btn_plain_100"));

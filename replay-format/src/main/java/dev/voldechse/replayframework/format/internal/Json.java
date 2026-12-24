@@ -135,7 +135,7 @@ public final class Json {
     /**
      * Returns a required field of a decoded document.
      *
-     * @param value the field value; {@code null} when absent
+     * @param value the field value, {@code null} when absent
      * @param what the name of the document for error messages
      * @param field the field name
      * @param <T> the field type

@@ -17,14 +17,14 @@ public interface RelayConnector extends AutoCloseable {
      */
     CompletionStage<Connection> connect(String address, Events events);
 
-    /** Releases the transport; open connections are cut. */
+    /** Releases the transport. Open connections are cut. */
     @Override
     void close();
 
     /** What a connection reports, one call at a time and in order. */
     interface Events {
 
-        /** A browser has reached the session; it has proven nothing yet. */
+        /** A browser has reached the session. It has not proven yet that it has the key. */
         void joined(int browser);
 
         /** A browser has sent a frame. */
@@ -40,7 +40,7 @@ public interface RelayConnector extends AutoCloseable {
     /** One session at the relay. */
     interface Connection {
 
-        /** Sends a frame to a browser; frames arrive in the order of the calls. */
+        /** Sends a frame to a browser. Frames arrive in the order of the calls. */
         void send(int browser, byte[] frame);
 
         /** Asks the relay to close a browser. */

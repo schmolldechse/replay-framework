@@ -62,7 +62,7 @@ final class EntityPositionSyncPacketDefinition extends RebuildingPacketDefinitio
 
     /**
      * Paper 26.3 carries a position path (one position, or steps with tick
-     * offsets) and the rotations; it no longer carries a delta movement.
+     * offsets) and the rotations. It no longer carries a delta movement.
      */
     record Value(int entityId, PositionPath path, float yRot, float xRot, boolean onGround) {
 

@@ -13,14 +13,13 @@ import java.util.Objects;
  *
  * <p>Layout after the magic {@code RFI1} and the format version: seek point
  * count (VarInt), then per seek point segment ordinal (VarInt), frame offset
- * (VarLong) and whether a checkpoint is stored (VarInt, 0 or 1); then segment
+ * (VarLong) and whether a checkpoint is stored (VarInt, 0 or 1). Then segment
  * count (VarInt) and per segment the time since the end of the previous one
  * (VarLong), its duration (VarLong) and frame count (VarLong). The position of
  * a seek point is the ordinal of its barrier.</p>
  */
 public final class ReplayIndexWriter {
 
-    /** Creates a stateless index writer. */
     public ReplayIndexWriter() {
     }
 

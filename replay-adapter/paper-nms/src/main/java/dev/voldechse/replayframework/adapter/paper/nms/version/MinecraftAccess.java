@@ -50,7 +50,8 @@ public interface MinecraftAccess {
     /**
      * An explosion as a player out of its reach sees it, without knockback.
      *
-     * @param playSound whether the client plays the sound; a version that cannot say so always does
+     * @param playSound whether the client plays the sound, always true in versions without this
+     *     field
      */
     ClientboundExplodePacket explosion(
             Vec3 center,

@@ -41,8 +41,8 @@ public record PlaybackMetrics(
     }
 
     /**
-     * Buffering episodes. A stall is an episode that interrupted playing;
-     * the others follow a seek or the start.
+     * Buffering episodes. A stall is an episode that interrupted playing.
+     * The others follow a seek or the start.
      *
      * @param episodes episodes of every cause
      * @param stalls episodes that interrupted playing
@@ -126,9 +126,8 @@ public record PlaybackMetrics(
     }
 
     /**
-     * Distribution of the measurements in one window. A window holds at most
-     * the latest 65,536 measurements; when more arrive, the count stops there
-     * and the distribution is that of the latest ones.
+     * Distribution of the measurements in one window. A window holds at most the latest 65,536
+     * measurements. The count is limited to this number as well.
      *
      * @param count measurements, at most 65,536
      * @param min shortest

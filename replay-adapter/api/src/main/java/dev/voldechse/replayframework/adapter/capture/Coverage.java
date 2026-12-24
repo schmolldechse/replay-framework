@@ -6,17 +6,16 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * What a recording sees right now: rectangles over the full height of their
- * worlds. Without any it sees nothing.
+ * What a recording currently sees: rectangles over the full height of their worlds. Without a
+ * rectangle it sees nothing.
  *
- * <p>This is not the scope that was requested. A scope that names a world
- * follows players through it; while none of them is there, nothing of that
- * world is seen. Whatever belongs to a recording by its place is measured
- * against its coverage: packets the server sends around a position, the
- * subjects and containers whose state is kept, and what a checkpoint holds.
- * A checkpoint therefore describes the area the stream after it describes.</p>
+ * <p>This is not the scope that was requested. A scope that names a world follows players through
+ * it. While none of them is there, nothing of that world is seen. The coverage decides about
+ * packets that the server sends around a position, about the subjects and containers whose state is
+ * kept, and about the contents of a checkpoint. A checkpoint and the stream after it therefore
+ * describe the same area.</p>
  *
- * @param areas the seen areas; they may overlap
+ * @param areas the seen areas, they may overlap
  */
 public record Coverage(List<Area> areas) {
 
@@ -44,7 +43,7 @@ public record Coverage(List<Area> areas) {
         return areas.stream().anyMatch(area -> area.world().equals(world));
     }
 
-    /** Whether a position is seen; a position belongs to the block it is in. */
+    /** Whether a position is seen. A position belongs to the block it is in. */
     public boolean contains(String world, double x, double z) {
         int blockX = (int) Math.floor(x);
         int blockZ = (int) Math.floor(z);

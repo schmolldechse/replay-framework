@@ -36,7 +36,7 @@ public final class TypeCodecs {
         this.strict = strict;
     }
 
-    /** {@return the built-in types only; records ignore unknown keys} */
+    /** {@return codecs for the built-in types, which ignore unknown keys in records} */
     public static TypeCodecs standard() {
         return STANDARD;
     }
@@ -62,7 +62,7 @@ public final class TypeCodecs {
     /**
      * {@return the codec of a class}
      *
-     * @param type a class without type arguments; primitives are boxed
+     * @param type a class without type arguments, primitives are boxed
      * @param <T> the type
      * @throws IllegalArgumentException when the type or a part of it is not supported
      */
@@ -113,7 +113,7 @@ public final class TypeCodecs {
             return this;
         }
 
-        /** {@return this builder; records then reject unknown keys} */
+        /** {@return this builder, whose codecs then reject unknown keys in records} */
         public Builder strict() {
             this.strict = true;
             return this;

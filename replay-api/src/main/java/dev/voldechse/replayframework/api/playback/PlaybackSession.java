@@ -142,13 +142,11 @@ public interface PlaybackSession {
     CompletionStage<PlaybackSnapshot> close();
 
     /**
-     * Completes when this session has ended, however it ended: closed, run to
-     * the end of its owner, or failed. The value is the event that {@link
-     * ReplayEventPublisher} reports for this session. For the reasons that are
-     * delivered synchronously, dependent actions that were added before run on
-     * the delivering thread.
+     * Completes when this session has ended for any reason. The value is the event that {@link
+     * ReplayEventPublisher} reports for this session. For the reasons that are delivered
+     * synchronously, dependent actions that were added before run on the delivering thread.
      *
-     * @return the end of this session; it never completes exceptionally
+     * @return a stage that completes when the session ends, and never exceptionally
      * @since 1.0
      */
     CompletionStage<ReplayEventPublisher.PlaybackCompleted> completion();

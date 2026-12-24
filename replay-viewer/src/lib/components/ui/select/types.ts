@@ -54,7 +54,7 @@ interface PartProps {
 type SelectionProps =
 	| {
 			type: "single";
-			/** The selected option; `undefined` while there is none. */
+			/** The selected option. `undefined` while there is none. */
 			value?: string;
 			onValueChange?: (value: string | undefined, source: SelectChangeSource) => void;
 			/** Selecting the selected option again clears it. */
@@ -213,9 +213,9 @@ export interface SelectSeparatorProps extends Omit<HTMLAttributes<HTMLDivElement
 
 export interface SelectItemProps extends Omit<HTMLAttributes<HTMLDivElement>, "children" | "class" | "id" | "role"> {
 	value: string;
-	/** What the trigger shows; the text of the item by default. */
+	/** What the trigger shows. The text of the item by default. */
 	label?: string;
-	/** What typing matches; the label by default. */
+	/** What typing matches. The label by default. */
 	textValue?: string;
 	disabled?: boolean;
 	onHighlight?: () => void;

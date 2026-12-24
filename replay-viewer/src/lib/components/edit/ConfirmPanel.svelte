@@ -11,7 +11,7 @@
 
 	const id = $props.id();
 	const command = $derived(`/replay edit apply ${pending.code}`);
-	/** The command last copied; a newer code is not copied yet. */
+	/** The command last copied. A newer code is not copied yet. */
 	let copied = $state<string>();
 
 	async function copy() {

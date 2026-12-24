@@ -487,7 +487,7 @@ class ArgusTest {
     @Test
     void coversWhereItsCompanionsAre() {
         platform.online(alex(OVERWORLD, 0.0, 64.0, 0.0, true));
-        // Argus learns who is online on its tick; the initial coverage uses that.
+        // Argus learns who is online on its tick. The initial coverage uses that.
         step();
         assertEquals(new Coverage(List.of(new Coverage.Area(OVERWORLD, -176, -176, 176, 176))),
                 argus.watch(request(WORLD_SCOPE, OBSERVATION)).coverage());

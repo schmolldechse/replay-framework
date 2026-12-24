@@ -15,7 +15,7 @@ export function selectedValues(value: ComboboxValueData): string[] {
 }
 
 /**
- * The value after the user picked `item`; `undefined` as a result means that
+ * The value after the user picked `item`. `undefined` as a result means that
  * nothing changes. `order` keeps a multiple value in the order of the options.
  */
 export function picked(
@@ -40,7 +40,7 @@ export function without(value: ComboboxValueData, item: string): string[] {
 	return selectedValues(value).filter((entry) => entry !== item);
 }
 
-/** The index an arrow, Home or End moves to; `-1` is nothing highlighted. */
+/** The index an arrow, Home or End moves to. `-1` is nothing highlighted. */
 export function targetIndex(key: string, current: number, count: number, loop: boolean): number | undefined {
 	if (count === 0) return undefined;
 	if (key === "Home") return 0;

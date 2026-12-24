@@ -6,7 +6,7 @@ import { describeEnd, type SessionEnd, SessionError } from "../session/client";
 import { EDITOR } from "./client";
 import { draft, type Form, newForm, rebase, take, tooLarge } from "./form";
 
-/** What the page needs of a connection; EditorClient is one. */
+/** What the page needs of a connection. EditorClient is one. */
 export interface Editing {
 	readonly ended: Promise<SessionEnd>;
 	overview(): Promise<EditorOverview>;
@@ -163,7 +163,7 @@ export class EditorController {
 			});
 			return;
 		}
-		// A newer save of this page replaces the code; its answer may come first.
+		// A newer save of this page replaces the code. Its answer may come first.
 		if (client !== this.#client || this.state.pending?.code !== code) return;
 		if (resolution.outcome === "REPLACED" && this.state.saving) return;
 		const sent = this.#sent;

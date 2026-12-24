@@ -77,7 +77,6 @@ export interface PaginationStepProps
 export interface PaginationPageProps
 	extends Omit<TriggerAttributes, "onclick">, PartProps<HTMLButtonElement | HTMLAnchorElement> {
 	onclick?: (event: MouseEvent) => void;
-	/** An item of `pages`. */
 	page: PaginationPageItem;
 	children?: Snippet<[{ selected: boolean }]>;
 	child?: Snippet<[ChildProps & { selected: boolean }]>;

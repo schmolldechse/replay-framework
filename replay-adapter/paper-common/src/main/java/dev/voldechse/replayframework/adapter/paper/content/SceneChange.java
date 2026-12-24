@@ -16,7 +16,7 @@ import org.bukkit.potion.PotionEffectType;
 
 /**
  * One change of the scene a replayed packet describes, free of Minecraft
- * classes. A version's {@link SceneDecoder} turns packets into changes; the
+ * classes. A version's {@link SceneDecoder} turns packets into changes. The
  * shared {@link SceneModel} applies them. Entities are named by their
  * recorded entity ID.
  */
@@ -73,7 +73,7 @@ public sealed interface SceneChange {
     record Flags(int entityId, byte bits) implements SceneChange {
     }
 
-    /** The custom name of an entity; empty removes it. */
+    /** The custom name of an entity, empty removes it. */
     record CustomName(int entityId, Optional<Component> name) implements SceneChange {
         public CustomName {
             Objects.requireNonNull(name, "name");
@@ -91,7 +91,7 @@ public sealed interface SceneChange {
         }
     }
 
-    /** Items an entity wears or holds; an empty item clears its slot. */
+    /** Items an entity wears or holds. An empty item clears its slot. */
     record Equipment(int entityId, Map<EquipmentSlot, ItemStack> slots) implements SceneChange {
         public Equipment {
             slots = Map.copyOf(slots);
@@ -105,7 +105,6 @@ public sealed interface SceneChange {
         }
     }
 
-    /** An effect ends. */
     record EffectRemoved(int entityId, PotionEffectType type) implements SceneChange {
         public EffectRemoved {
             Objects.requireNonNull(type, "type");
@@ -135,7 +134,7 @@ public sealed interface SceneChange {
         }
     }
 
-    /** A block changes; {@code container} is its type when the recording keeps its contents. */
+    /** A block changes, {@code container} is its type when the recording keeps its contents. */
     record BlockChanged(String world, BlockPosition position, Optional<Key> container) implements SceneChange {
         public BlockChanged {
             Objects.requireNonNull(world, "world");
@@ -148,7 +147,6 @@ public sealed interface SceneChange {
     record Position(double x, double y, double z, float yaw, float pitch) {
     }
 
-    /** An absolute rotation. */
     record Rotation(float yaw, float pitch) {
     }
 

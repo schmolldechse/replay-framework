@@ -125,9 +125,8 @@ public final class ReplayAnalyzer {
         }
 
         /**
-         * File system errors name the absolute path, which tells where the
-         * server runs and often who runs it; the report keeps the part
-         * inside the replay.
+         * File system errors contain the absolute path of the server. The report only keeps the
+         * part inside the replay.
          */
         private void add(ReplayReport.Severity severity, String path, String message) {
             String relative = message.replace(root + File.separator, "").replace(root, ".");

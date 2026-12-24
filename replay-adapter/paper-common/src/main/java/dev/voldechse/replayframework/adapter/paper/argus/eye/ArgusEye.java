@@ -9,10 +9,10 @@ package dev.voldechse.replayframework.adapter.paper.argus.eye;
  */
 public interface ArgusEye extends AutoCloseable {
 
-    /** Advances whatever the server only drives for real players. */
+    /** Runs what the server only does for real players. */
     void tick();
 
-    /** Moves the observation point; the view follows on the next ticks. */
+    /** Moves the observation point. The view follows on the next ticks. */
     void moveTo(double x, double y, double z);
 
     /** Stops observing. Packets caused by the teardown are not delivered. */

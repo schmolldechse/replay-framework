@@ -16,10 +16,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.OptionalInt;
 
-/** Strict reader for checkpoints. */
 public final class ReplayCheckpointReader {
 
-    /** Creates a stateless checkpoint reader. */
     public ReplayCheckpointReader() {
     }
 

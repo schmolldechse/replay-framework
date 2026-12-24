@@ -80,7 +80,7 @@ final class NmsEffectsAspect implements StateAspect<Entity, List<Object>> {
 
             @Override
             public void finish(SubjectState.Builder state) {
-                // A player without a packet has no effects; that is known, not missing.
+                // A player without a packet has no effects. That is known, not missing.
                 state.put(SubjectState.EFFECTS, new SubjectState.Effects(List.copyOf(effects.values())));
             }
         };

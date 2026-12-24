@@ -282,7 +282,7 @@ class PaperCaptureBridgeTest {
         sinkField.set(bridge, sink);
     }
 
-    /** Opens a recording of a region of the overworld; returns its observation. */
+    /** Opens a recording of a region of the overworld. Returns its observation. */
     private static UUID watchTheOverworld(PaperCaptureBridge bridge) throws Exception {
         UUID observation = UUID.randomUUID();
         argus(bridge).watch(new SceneObservation.Request(
@@ -295,7 +295,7 @@ class PaperCaptureBridgeTest {
         return observation;
     }
 
-    /** Opens a recording of a region whose watch keeps the test player; returns its observation. */
+    /** Opens a recording of a region whose watch keeps the test player. Returns its observation. */
     private static UUID keepThePlayer(PaperCaptureBridge bridge) throws Exception {
         UUID observation = watchTheOverworld(bridge);
         captureState(bridge).world(RecipientStateHooks.PLAYER_ID, "minecraft:overworld");

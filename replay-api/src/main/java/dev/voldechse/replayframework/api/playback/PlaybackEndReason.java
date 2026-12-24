@@ -27,7 +27,7 @@ public enum PlaybackEndReason {
      * @since 1.0
      */
     REPLAY_DELETED,
-    /** Playback failed; the completion event carries the failure code. */
+    /** Playback failed. The completion event carries the failure code. */
     FAILED;
 
     /**

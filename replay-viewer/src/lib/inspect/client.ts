@@ -15,7 +15,7 @@ export const INSPECTOR: Protocol = { purpose: "inspect", noun: "inspection", res
 
 type Answer<T extends InspectorResponse["type"]> = Extract<InspectorResponse, { type: T; request: number }>;
 type Question = InspectorRequest extends infer R ? (R extends InspectorRequest ? Omit<R, "request"> : never) : never;
-/** Checks a question against the schema's types; the session numbers it. */
+/** Checks a question against the schema's types. The session numbers it. */
 const question = (asked: Question) => asked;
 
 export class InspectorClient {
@@ -25,7 +25,7 @@ export class InspectorClient {
 		return new InspectorClient(await SessionClient.connect(key, INSPECTOR, options));
 	}
 
-	/** Settles once, when the connection has ended for whatever reason. */
+	/** Settles once, when the connection has ended. */
 	get ended(): Promise<SessionEnd> {
 		return this.session.ended;
 	}

@@ -7,9 +7,8 @@ import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import org.bukkit.entity.Player;
 
 /**
- * The packets of one replay. Whoever reads them, for a viewer or without one,
- * comes from here, because only the replay knows what the numbers in its
- * packets mean.
+ * The packets of one replay. All readers use it, because the numbers in the packets only have a
+ * meaning together with the replay.
  *
  * <p>An entry of the recording server that this server lacks does not stop
  * anybody: {@link #content()} and a playback leave it out, or show what

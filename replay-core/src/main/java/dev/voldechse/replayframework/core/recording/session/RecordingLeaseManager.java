@@ -19,9 +19,9 @@ import java.util.function.BiConsumer;
  * Holds the exclusive leases of the recordings of this server and renews
  * them, each on a virtual thread of its own.
  *
- * <p>A renewal that fails is repeated until the term the database confirmed
- * last has passed; only then the lease is lost. A renewal the database refuses
- * loses it at once, because another server may hold it.</p>
+ * <p>A renewal that fails is repeated until the last confirmed term has passed. Only then the lease
+ * is lost. If the database refuses a renewal, the lease is lost immediately, because another server
+ * may hold it.</p>
  */
 public final class RecordingLeaseManager implements AutoCloseable {
 
@@ -34,7 +34,7 @@ public final class RecordingLeaseManager implements AutoCloseable {
     private final Duration leaseTtl;
     private final Duration heartbeatInterval;
     private final UUID runtimeInstanceId;
-    /** The leases held here. Whoever takes one out ends it, so it ends once. */
+    /** The leases held here. A lease is ended by the caller that removes it here, so it ends only once. */
     private final ConcurrentHashMap<ReplayId, Lease> leases = new ConcurrentHashMap<>();
     private volatile boolean closed;
     private volatile BiConsumer<ReplayId, Throwable> retryObserver = (replayId, cause) -> {
@@ -49,7 +49,7 @@ public final class RecordingLeaseManager implements AutoCloseable {
      * @param repository keeps the leases
      * @param clock dates them
      * @param leaseTtl how long a lease is valid after it was renewed
-     * @param heartbeatInterval how often it is renewed; shorter than its term
+     * @param heartbeatInterval how often it is renewed, shorter than its term
      * @param runtimeInstanceId the owner of the leases
      */
     public RecordingLeaseManager(
@@ -126,7 +126,7 @@ public final class RecordingLeaseManager implements AutoCloseable {
         return repository.release(replayId, runtimeInstanceId);
     }
 
-    /** Gives every lease back. A failure does not keep the others from being released; the first is thrown. */
+    /** Gives every lease back. A failure does not keep the others from being released. The first is thrown. */
     public void releaseAll() {
         RuntimeException first = null;
         for (ReplayId replayId : List.copyOf(leases.keySet())) {
@@ -145,7 +145,7 @@ public final class RecordingLeaseManager implements AutoCloseable {
         }
     }
 
-    /** Stops renewing without giving the leases back; they run out. */
+    /** Stops renewing without giving the leases back. They run out. */
     @Override
     public void close() {
         closed = true;
@@ -157,7 +157,6 @@ public final class RecordingLeaseManager implements AutoCloseable {
         }
     }
 
-    /** Reacts to the loss of a lease. */
     @FunctionalInterface
     public interface LeaseLossHandler {
         void onLeaseLost(ReplayId replayId, Throwable cause);

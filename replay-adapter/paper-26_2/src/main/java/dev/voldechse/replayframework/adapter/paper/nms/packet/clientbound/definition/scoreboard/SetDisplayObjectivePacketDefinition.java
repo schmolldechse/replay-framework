@@ -16,7 +16,7 @@ import net.minecraft.network.protocol.game.ClientboundSetDisplayObjectivePacket;
  *
  * <p>The packet selects or clears one of the client's scoreboard display
  * slots: the player list, sidebar, below-name display, or a team-colored
- * sidebar. Argus reads the slots of the recorded scoreboard; playback gives
+ * sidebar. Argus reads the slots of the recorded scoreboard. Playback gives
  * the objective the session's name. The empty objective name is the
  * protocol's clear-slot value.</p>
  */

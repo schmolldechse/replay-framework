@@ -15,12 +15,12 @@ public final class Periodic implements AutoCloseable {
     private volatile boolean closed;
 
     /**
-     * Repeats work; a run that fails is logged and does not end it.
+     * Repeats work. A run that fails is logged and does not end it.
      *
      * @param name what the work is, for its thread and the log
      * @param first the pause before the first run
      * @param pause the pause after each run
-     * @param work the work; it may block
+     * @param work the work, it may block
      */
     public synchronized void every(String name, Duration first, Duration pause, Runnable work) {
         if (closed) {
@@ -45,7 +45,7 @@ public final class Periodic implements AutoCloseable {
         }));
     }
 
-    /** Ends the repetition; a run that is under way is interrupted. */
+    /** Ends the repetition. A run that is under way is interrupted. */
     @Override
     public synchronized void close() {
         closed = true;

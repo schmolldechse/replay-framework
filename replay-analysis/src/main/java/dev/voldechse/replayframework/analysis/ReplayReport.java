@@ -16,7 +16,7 @@ import java.util.List;
  * @param generator what produced the report, with its version
  * @param replay identity and size of the replay
  * @param requirements what playing the replay needs
- * @param recording the recording diagnostics; {@code null} without them
+ * @param recording the recording diagnostics, {@code null} without them
  * @param bucketNanos length of a density bucket
  * @param tracks per track: segments, packet types and density
  * @param verification the integrity check
@@ -79,10 +79,10 @@ public record ReplayReport(
      *
      * @param id track ID
      * @param kind track kind
-     * @param label label of the track; a player's name for a player's track,
+     * @param label label of the track, a player's name for a player's track,
      *              the entity type or a number for an entity's
-     * @param world world of a world track; {@code null} otherwise
-     * @param subjectKind {@code PLAYER} or {@code ENTITY} for the track of a subject; {@code null} otherwise
+     * @param world world of a world track, {@code null} otherwise
+     * @param subjectKind {@code PLAYER} or {@code ENTITY} for the track of a subject, {@code null} otherwise
      * @param checkpoints checkpoint files
      * @param storedBytes stored bytes of all its files
      * @param frames frames

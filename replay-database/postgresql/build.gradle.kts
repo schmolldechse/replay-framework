@@ -35,7 +35,7 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
-// Where the build and the tests unpack PostgreSQL and keep its data; a clean build removes it.
+// Where the build and the tests unpack PostgreSQL and keep its data. A clean build removes it.
 val postgresDirectory = layout.buildDirectory.dir("embedded-postgres").get().asFile.path
 
 // The migrations are the only description of the schema. What Java knows about it is generated

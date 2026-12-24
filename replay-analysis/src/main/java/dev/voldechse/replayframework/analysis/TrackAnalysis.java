@@ -270,7 +270,7 @@ final class TrackAnalysis {
         }
     }
 
-    /** The barriers the track's index declares; -1 when the index could not be read. */
+    /** The barriers the track's index declares. -1 when the index could not be read. */
     int barriers() {
         return barriers;
     }
@@ -320,7 +320,7 @@ final class TrackAnalysis {
         return track.type().content() == TrackType.Content.OWN ? "#" + packetId : names.of(packetId);
     }
 
-    /** Buckets from zero up to the last frame; empty ones too, so quiet time stays visible. */
+    /** Buckets from zero up to the last frame, empty ones too, so quiet time stays visible. */
     private List<ReplayReport.Bucket> density() {
         if (buckets.isEmpty()) {
             return List.of();

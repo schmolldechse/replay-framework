@@ -28,9 +28,9 @@ final class LiveEmission {
     enum Outcome {
         /** The viewer was shown everything up to the position. */
         COMPLETE,
-        /** There were more frames than are shown at once; the rest is due now. */
+        /** There were more frames than are shown at once. The rest is due now. */
         MORE,
-        /** The frames are not in memory yet; nothing was shown. */
+        /** The frames are not in memory yet. Nothing was shown. */
         MISSING
     }
 
@@ -49,7 +49,8 @@ final class LiveEmission {
         List<RawPacketFrame> due = found.stream().filter(cursor::isBefore).toList();
         if (due.size() > MAX_FRAMES_AT_ONCE) {
             RawPacketFrame last = due.get(MAX_FRAMES_AT_ONCE - 1);
-            // Frames at the last one's time may still follow; only those before it were all shown.
+            // More frames with the time of the last one may follow. Only the frames before it are
+            // complete.
             show(due.subList(0, MAX_FRAMES_AT_ONCE), positionNanos,
                     Math.max(shown.positionNanos(), last.elapsedNanos() - 1L));
             return Outcome.MORE;

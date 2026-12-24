@@ -96,7 +96,7 @@ final class ArgusWatch implements SceneObservation.Watch {
         return subjects.present();
     }
 
-    /** Whether something of a track, at a position if it has one, belongs to the recording; see {@link Argus#covering}. */
+    /** Whether something of a track, at a position if it has one, belongs to the recording. See {@link Argus#covering}. */
     boolean covers(TrackTarget target, BlockPosition position) {
         Coverage seen = coverage;
         return target.world()
@@ -141,7 +141,7 @@ final class ArgusWatch implements SceneObservation.Watch {
         return followed;
     }
 
-    /** What the given eyes see: one square per eye; nothing without eyes. */
+    /** The areas the given eyes see, one square per eye. */
     static Coverage coverage(Collection<EyeSpec> eyes) {
         List<Coverage.Area> areas = new ArrayList<>(eyes.size());
         for (EyeSpec eye : eyes) {
@@ -195,7 +195,7 @@ final class ArgusWatch implements SceneObservation.Watch {
         refreshCoverage();
     }
 
-    /** Closes every eye without publishing; for shutdown. */
+    /** Closes every eye without publishing, for shutdown. */
     void closeQuietly() {
         scenes.values().forEach(WorldScene::closeQuietly);
         scenes.clear();

@@ -4,7 +4,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Base of every failure the framework reports to an integration. The subclass
- * says what happened; catch the subclass you can react to.
+ * says what happened. Catch the subclass you can react to.
  *
  * <p>A stage fails with one of these exceptions. A stage derived from it, for
  * example by {@code thenApply}, fails with a {@link

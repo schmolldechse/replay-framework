@@ -36,7 +36,7 @@
 </Button>
 
 <style>
-	/* At the end of the title; under the text when there is a description. */
+	/* At the end of the title. Under the text when there is a description. */
 	:global([data-component="button"][data-toast-action]) {
 		grid-column: 3;
 		grid-row: 1;

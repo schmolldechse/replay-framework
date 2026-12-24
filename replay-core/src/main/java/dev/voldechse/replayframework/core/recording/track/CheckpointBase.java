@@ -31,7 +31,7 @@ final class CheckpointBase {
     private static final int CHANGED_SHARE = 4;
 
     private int ordinal = -1;
-    /** What the parts of the base were, by key; a digest, because the parts themselves are megabytes. */
+    /** The digests of the parts of the base by key. The parts themselves would take megabytes. */
     private Map<Long, ByteBuffer> parts = Map.of();
 
     /** The checkpoint to store for a complete state. */

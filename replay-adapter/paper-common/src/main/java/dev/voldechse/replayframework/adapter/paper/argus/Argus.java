@@ -36,7 +36,7 @@ import java.util.function.LongSupplier;
  * recording.</p>
  *
  * <p>This class is shared by all adapters. It owns planning, lifecycle and
- * merging; an {@link ArgusPlatform} supplies the version-specific eye and
+ * merging. An {@link ArgusPlatform} supplies the version-specific eye and
  * packets, and {@link ArgusSinks} receives the typed observations.</p>
  *
  * <p>{@link #watch(Request)}, {@link #coverage(Request)} and closing a watch
@@ -110,17 +110,16 @@ public final class Argus implements SceneObservation, AutoCloseable {
     }
 
     /**
-     * Tells the watches that the server changed state a recording keeps; they
-     * look at it in the next tick. May be called from any thread.
+     * Reports a change of recorded state to the watches, which read it in the next tick. May be
+     * called from any thread.
      */
     public void stateChanged(StateChange change) {
         changes.add(Objects.requireNonNull(change, "change"));
     }
 
     /**
-     * Records a change of an entity that no eye receives, in every scene that
-     * shows the entity now. Called on the server thread, so it lies between
-     * the entity's packets where it happened.
+     * Records a change of an entity that no eye receives, in every scene that shows the entity now.
+     * Called on the server thread, so its position among the packets of the entity is correct.
      *
      * @param packets the native packets that say what changed
      */

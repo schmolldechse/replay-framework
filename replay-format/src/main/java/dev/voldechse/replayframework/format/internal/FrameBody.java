@@ -26,7 +26,7 @@ import java.util.Objects;
 public final class FrameBody {
 
     private static final int LEVEL = 3;
-    /** The window of a {@link #LEVEL} stream; a reader never allocates a larger one. */
+    /** The window of a {@link #LEVEL} stream. A reader never allocates a larger one. */
     private static final int WINDOW_LOG = 21;
 
     private FrameBody() {
@@ -47,7 +47,7 @@ public final class FrameBody {
         /**
          * Opens the body of a new artifact.
          *
-         * @param target the final artifact path; must not exist
+         * @param target the final artifact path, must not exist
          */
         public Writer(Path target) throws IOException {
             this.target = AtomicFiles.prepare(target);
@@ -87,7 +87,6 @@ public final class FrameBody {
             return frameCount;
         }
 
-        /** The length of the uncompressed records. */
         public long uncompressedLength() {
             return uncompressedLength;
         }
@@ -96,7 +95,7 @@ public final class FrameBody {
          * Writes header and compressed body and moves the artifact to its
          * target. The writer is closed afterwards, also on failure.
          *
-         * @param header writes the artifact header; it may use the counts
+         * @param header writes the artifact header, it may use the counts
          */
         public void publish(AtomicFiles.Content header) throws IOException {
             Objects.requireNonNull(header, "header");

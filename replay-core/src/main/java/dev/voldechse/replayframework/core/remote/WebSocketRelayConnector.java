@@ -28,11 +28,11 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * Reaches the relay of the viewer over a WebSocket, which this server opens;
- * it needs no open port. The relay asks for a proof that this server has the
- * configured token; the token itself is never sent.
+ * Reaches the relay of the viewer over a WebSocket, which this server opens.
+ * It needs no open port. The relay asks for a proof that this server has the
+ * configured token. The token itself is never sent.
  *
- * <p>Control messages are JSON text; the frames of browsers are binary and
+ * <p>Control messages are JSON text. The frames of browsers are binary and
  * start with the browser's number as four bytes.</p>
  */
 public final class WebSocketRelayConnector implements RelayConnector {
@@ -60,7 +60,7 @@ public final class WebSocketRelayConnector implements RelayConnector {
      * Creates a connector.
      *
      * @param relay address of the viewer that relays, as this server reaches
-     *              it; {@code http}, {@code https}, {@code ws} or {@code wss}
+     *              it, {@code http}, {@code https}, {@code ws} or {@code wss}
      * @param token the relay's token
      */
     public WebSocketRelayConnector(URI relay, String token) {
@@ -121,9 +121,8 @@ public final class WebSocketRelayConnector implements RelayConnector {
     }
 
     /**
-     * Proves that this server has the token of the relay, for one session and
-     * one question of the relay. Whoever reads it can neither tell the token
-     * nor use the proof again.
+     * Proves that this server has the token of the relay, for one session and one question of the
+     * relay. A proof reveals no token and cannot be used again.
      */
     static String proof(String token, String nonce, String address) {
         try {
@@ -325,7 +324,7 @@ public final class WebSocketRelayConnector implements RelayConnector {
             }
         }
 
-        /** The connection broke; the session hears of it on another thread, free of any lock. */
+        /** The connection broke. The session hears of it on another thread, free of any lock. */
         private void fail(String reason) {
             synchronized (this) {
                 if (over) {

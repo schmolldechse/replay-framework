@@ -15,7 +15,7 @@ import java.util.stream.LongStream;
  * the current one with the replay.
  *
  * @param oldest the oldest revision of the page
- * @param newest the newest one; below the oldest when the page is empty
+ * @param newest the newest one, below the oldest when the page is empty
  */
 record MetadataHistory(long oldest, long newest) {
 
@@ -35,7 +35,7 @@ record MetadataHistory(long oldest, long newest) {
      * Which revisions a page has.
      *
      * @param current the revision the replay is at
-     * @param before the page has older ones only; empty to begin with the current one
+     * @param before the page has older ones only, empty to begin with the current one
      */
     static MetadataHistory page(long current, OptionalLong before, int limit) {
         if (limit < 1) {
