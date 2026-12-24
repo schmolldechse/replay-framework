@@ -50,8 +50,8 @@ final class ReplayDeleteScreen implements Screen<Boolean> {
     }
 
     @Override
-    public ComponentLike closeLabel(Boolean state) {
-        return key("replay-studio.gui.menu-close.button");
+    public ComponentLike leaveLabel(Boolean state) {
+        return key("replay-studio.gui.menu-cancel.button");
     }
 
     @Override
@@ -89,6 +89,5 @@ final class ReplayDeleteScreen implements Screen<Boolean> {
                 });
             });
         }
-        controls.button(key("replay-studio.gui.menu-cancel.button"), ButtonStyle.PLAIN, (click, entered) -> click.back());
     }
 }

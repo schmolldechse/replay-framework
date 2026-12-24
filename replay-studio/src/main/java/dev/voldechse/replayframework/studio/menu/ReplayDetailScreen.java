@@ -70,8 +70,8 @@ final class ReplayDetailScreen implements Screen<ReplayDetailScreen.State> {
     }
 
     @Override
-    public ComponentLike closeLabel(State state) {
-        return key("replay-studio.gui.menu-close.button");
+    public ComponentLike leaveLabel(State state) {
+        return key("replay-studio.gui.menu-back.button");
     }
 
     private boolean playable() {
@@ -173,6 +173,5 @@ final class ReplayDetailScreen implements Screen<ReplayDetailScreen.State> {
             controls.button(key("replay-studio.gui.menu-delete.button"), ButtonStyle.DANGER, "trash",
                     (click, entered) -> click.open(new ReplayDeleteScreen(menus, summary, refreshList)));
         }
-        controls.button(key("replay-studio.gui.menu-back.button"), ButtonStyle.PLAIN, "back", (click, entered) -> click.back());
     }
 }

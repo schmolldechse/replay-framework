@@ -86,8 +86,8 @@ final class ReplaySearchScreen implements Screen<ReplaySearchScreen.Search> {
     }
 
     @Override
-    public ComponentLike closeLabel(Search state) {
-        return key("replay-studio.gui.menu-close.button");
+    public ComponentLike leaveLabel(Search state) {
+        return key("replay-studio.gui.menu-back.button");
     }
 
     @Override
@@ -130,7 +130,6 @@ final class ReplaySearchScreen implements Screen<ReplaySearchScreen.Search> {
                 .button(key("replay-studio.gui.search-clear.button"), ButtonStyle.PLAIN, "reset", (click, entered) -> {
                     click.back();
                     search.apply(state.cleared()).accept(click);
-                })
-                .button(key("replay-studio.gui.menu-back.button"), ButtonStyle.PLAIN, "back", (click, entered) -> click.back());
+                });
     }
 }

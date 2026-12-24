@@ -37,6 +37,9 @@ public interface Screen<S> {
     default void controls(S state, Controls controls, Navigation.Actions<S> actions) {
     }
 
-    /** The label of the button that closes everything. It sits below the panel. */
-    ComponentLike closeLabel(S state);
+    /**
+     * The label of the button at the lower edge. It returns to the screen below, or closes the first one, like
+     * {@link Navigation#back}. A screen needs no other button for that.
+     */
+    ComponentLike leaveLabel(S state);
 }

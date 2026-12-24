@@ -211,7 +211,7 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
     }
 
     @Override
-    public ComponentLike closeLabel(State state) {
+    public ComponentLike leaveLabel(State state) {
         return key("replay-studio.gui.menu-close.button");
     }
 

@@ -3,13 +3,7 @@ package dev.voldechse.replayframework.studio.gui;
 import dev.voldechse.replayframework.studio.gui.layout.Layouts;
 import dev.voldechse.replayframework.studio.gui.layout.Renderer;
 import io.papermc.paper.connection.PlayerGameConnection;
-import io.papermc.paper.dialog.Dialog;
 import io.papermc.paper.event.player.PlayerCustomClickEvent;
-import io.papermc.paper.registry.data.dialog.ActionButton;
-import io.papermc.paper.registry.data.dialog.DialogBase;
-import io.papermc.paper.registry.data.dialog.action.DialogAction;
-import io.papermc.paper.registry.data.dialog.body.DialogBody;
-import io.papermc.paper.registry.data.dialog.type.DialogType;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
@@ -22,7 +16,6 @@ import java.util.function.Consumer;
 import java.util.logging.Level;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.event.ClickCallback;
 import net.kyori.adventure.text.event.ClickEvent;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -68,13 +61,19 @@ public final class Screens implements Listener, AutoCloseable {
     private final Layouts layouts;
     private final Theme theme;
     private final String namespace;
+    private final Window.Display display;
     private final Map<UUID, Session> sessions = new HashMap<>();
     private long clicks;
 
     public Screens(Plugin plugin, Layouts layouts, Theme theme) {
+        this(plugin, layouts, theme, new DialogDisplay());
+    }
+
+    Screens(Plugin plugin, Layouts layouts, Theme theme, Window.Display display) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.layouts = Objects.requireNonNull(layouts, "layouts");
         this.theme = Objects.requireNonNull(theme, "theme");
+        this.display = Objects.requireNonNull(display, "display");
         this.namespace = plugin.getName().toLowerCase(Locale.ROOT);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
     }
@@ -133,39 +132,24 @@ public final class Screens implements Listener, AutoCloseable {
         Controls controls = new Controls(columns * buttonWidth + (columns - 1) * 2);
         screen.controls(frame.state, controls, frame.actions());
 
-        ActionButton close = ActionButton.create(
-                renderer.buttonLabel(ButtonStyle.PLAIN, null, screen.closeLabel(frame.state).asComponent(), locale), null,
-                buttonWidth, null);
-        List<ActionButton> buttons = new java.util.ArrayList<>();
-        for (Controls.Action action : controls.buttons) {
-            buttons.add(ActionButton.create(renderer.buttonLabel(action.style(), action.icon(), action.label(), locale), null,
-                    buttonWidth, DialogAction.customClick((response, audience) -> {
-                        if (audience instanceof Player clicked) {
-                            press(clicked, session, action, new Entered(response));
-                        }
-                    }, ClickCallback.Options.builder().uses(ClickCallback.UNLIMITED_USES).build())));
-        }
-        DialogBase base = DialogBase.create(screen.title(frame.state).asComponent(), null, true, false,
-                DialogBase.DialogAfterAction.NONE,
-                List.of(DialogBody.plainMessage(body, renderer.lineWidth() + 16)), controls.inputs);
-        DialogType type = buttons.isEmpty()
-                ? DialogType.notice(closing(close, player, session))
-                : DialogType.multiAction(buttons, closing(close, player, session), columns);
-        player.showDialog(Dialog.create(factory -> factory.empty().base(base).type(type)));
+        List<Window.Button> buttons = controls.buttons.stream().map(action -> new Window.Button(
+                renderer.buttonLabel(action.style(), action.icon(), action.label(), locale),
+                (clicked, response) -> press(clicked, session, frame,
+                        click -> action.handler().accept(click, new Entered(response))))).toList();
+        Window.Button leave = new Window.Button(
+                renderer.buttonLabel(ButtonStyle.PLAIN, session.frames.size() > 1 ? "back" : null,
+                        screen.leaveLabel(frame.state).asComponent(), locale),
+                (clicked, response) -> press(clicked, session, frame, Navigation::back));
+        display.show(player, new Window(screen.title(frame.state).asComponent(), body, renderer.lineWidth() + 16,
+                controls.inputs, buttons, leave, buttonWidth, columns));
     }
 
-    /** The button that ends the session. The client closes the dialog by itself. */
-    private ActionButton closing(ActionButton close, Player player, Session session) {
-        return ActionButton.create(close.label(), null, close.width(), DialogAction.customClick(
-                (response, audience) -> sessions.remove(player.getUniqueId(), session),
-                ClickCallback.Options.builder().uses(ClickCallback.UNLIMITED_USES).build()));
-    }
-
-    private void press(Player player, Session session, Controls.Action action, Entered entered) {
-        if (sessions.get(player.getUniqueId()) != session || session.pending) {
+    /** Runs a button, unless its screen was left in the meantime, as with the second of two quick clicks. */
+    private void press(Player player, Session session, Frame<?> frame, Consumer<Navigation> handler) {
+        if (sessions.get(player.getUniqueId()) != session || session.pending || session.frames.peek() != frame) {
             return;
         }
-        action.handler().accept(new Handled(player, session), entered);
+        handler.accept(new Handled(player, session));
         if (sessions.get(player.getUniqueId()) == session && !session.pending) {
             show(player, session);
         }
