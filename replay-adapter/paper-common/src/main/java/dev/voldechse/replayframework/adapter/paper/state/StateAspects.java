@@ -52,9 +52,9 @@ public final class StateAspects<S> {
             return Optional.empty();
         }
         return Optional.of(new SubjectSample(captured, mayHaveChanged, () -> {
-            long signature = 1L;
+            long signature = Signature.EMPTY;
             for (StateAspect<S, ?> aspect : due) {
-                signature = 31L * signature + aspect.signature(subject);
+                signature = Signature.with(signature, aspect.signature(subject));
             }
             return signature;
         }, () -> reading(subject)));

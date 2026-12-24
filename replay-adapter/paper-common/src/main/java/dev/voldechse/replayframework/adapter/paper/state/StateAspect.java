@@ -46,7 +46,8 @@ public interface StateAspect<S, R> {
 
     /**
      * A value that is cheap to compute and changes whenever the state does.
-     * Only called when {@link #cadence()} is present.
+     * {@link Signature} combines the parts of a state. Only called when
+     * {@link #cadence()} is present.
      */
     long signature(S subject);
 

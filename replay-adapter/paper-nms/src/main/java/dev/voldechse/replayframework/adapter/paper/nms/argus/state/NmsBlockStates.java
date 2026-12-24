@@ -1,6 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.nms.argus.state;
 
 import dev.voldechse.replayframework.adapter.paper.argus.platform.BlockSample;
+import dev.voldechse.replayframework.adapter.paper.nms.state.NmsItems;
+import dev.voldechse.replayframework.adapter.paper.state.Signature;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,7 +15,6 @@ import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -147,15 +148,10 @@ public final class NmsBlockStates {
     }
 
     private static long signature(BlockEntity entity, Container container) {
-        long signature = 1L;
-        for (int slot = 0; slot < container.getContainerSize(); slot++) {
-            ItemStack item = container.getItem(slot);
-            signature = 31L * signature + ItemStack.hashItemAndComponents(item);
-            signature = 31L * signature + item.getCount();
-        }
+        long signature = NmsItems.signature(container);
         BlockState state = entity.getBlockState();
         if (state.hasProperty(ChestBlock.TYPE)) {
-            signature = 31L * signature + state.getValue(ChestBlock.TYPE).ordinal();
+            signature = Signature.with(signature, state.getValue(ChestBlock.TYPE).ordinal());
         }
         return signature;
     }

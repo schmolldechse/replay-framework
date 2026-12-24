@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.nms.state;
 
+import dev.voldechse.replayframework.adapter.paper.state.Signature;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -11,17 +12,18 @@ import net.minecraft.world.item.ItemStack;
 import org.bukkit.craftbukkit.CraftEquipmentSlot;
 import org.bukkit.craftbukkit.inventory.CraftItemStack;
 
-/** What the aspects share for handling items. */
-final class NmsItems {
+/** What the states of subjects and blocks share for handling items. */
+public final class NmsItems {
 
     private NmsItems() {
     }
 
-    static long signature(List<ItemStack> items) {
-        long signature = 1L;
+    /** The signature of items in their slots, such as the ones of a container. */
+    public static long signature(Iterable<ItemStack> items) {
+        long signature = Signature.EMPTY;
         for (ItemStack item : items) {
-            signature = 31L * signature + ItemStack.hashItemAndComponents(item);
-            signature = 31L * signature + item.getCount();
+            signature = Signature.with(signature, ItemStack.hashItemAndComponents(item));
+            signature = Signature.with(signature, item.getCount());
         }
         return signature;
     }

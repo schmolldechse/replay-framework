@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.nms.state;
 
 import dev.voldechse.replayframework.adapter.paper.argus.platform.SubjectSample;
+import dev.voldechse.replayframework.adapter.paper.state.Signature;
 import dev.voldechse.replayframework.adapter.paper.state.StateAspect;
 import dev.voldechse.replayframework.api.replay.content.RecordedSubject;
 import dev.voldechse.replayframework.api.replay.content.SubjectState;
@@ -63,7 +64,8 @@ final class NmsInventoryAspect implements StateAspect<Entity, NmsInventoryAspect
     @Override
     public long signature(Entity subject) {
         ServerPlayer player = (ServerPlayer) subject;
-        return 31L * NmsItems.signature(player.inventoryMenu.getItems()) + player.getInventory().getSelectedSlot();
+        return Signature.with(
+                NmsItems.signature(player.inventoryMenu.getItems()), player.getInventory().getSelectedSlot());
     }
 
     @Override
