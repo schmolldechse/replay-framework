@@ -1,8 +1,5 @@
 package dev.voldechse.replayframework.studio.viewer;
 
-import dev.voldechse.replayframework.api.ReplayDefaults;
-import dev.voldechse.replayframework.api.recording.RecordingOptions;
-import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -10,11 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
-import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import java.lang.reflect.Proxy;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CompletableFuture;
@@ -26,7 +21,6 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
-import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -34,30 +28,6 @@ import org.bukkit.inventory.PlayerInventory;
 import org.junit.jupiter.api.Test;
 
 class ViewerLifecycleTest {
-
-    private static final ReplayDefaults DEFAULTS = new ReplayDefaults(
-            ReplayBudget.builder().maxSegmentBytes(1L).build(),
-            RecordingOptions.defaults(),
-            PlaybackBufferOptions.builder().build());
-
-    @Test
-    void normalizesViewerCommandRoots() {
-        ViewerLifecycle.Configuration configuration =
-                new ViewerLifecycle.Configuration(
-                        GameMode.ADVENTURE,
-                        DEFAULTS,
-                        Set.of("Replay"),
-                        item -> false);
-
-        assertEquals(Set.of("replay"), configuration.allowedCommandRoots());
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> new ViewerLifecycle.Configuration(
-                        GameMode.ADVENTURE,
-                        DEFAULTS,
-                        Set.of("/replay"),
-                        item -> false));
-    }
 
     @Test
     void reservesEachViewerOnlyOnceAndKeepsPendingOpenDuringRestore() {
@@ -101,7 +71,6 @@ class ViewerLifecycleTest {
 
         ViewerProtectionListener listener = new ViewerProtectionListener(
                 registry,
-                Set.of("replay"),
                 item -> false,
                 ignored -> { });
         Block block = (Block) Proxy.newProxyInstance(
@@ -117,16 +86,6 @@ class ViewerLifecycleTest {
                 prepared, Action.RIGHT_CLICK_AIR, null, null, BlockFace.SELF);
         listener.onPlayerInteract(interaction);
         assertTrue(interaction.isCancelled());
-
-        PlayerCommandPreprocessEvent allowedCommand = new PlayerCommandPreprocessEvent(
-                prepared, "/replay open");
-        listener.onCommand(allowedCommand);
-        assertFalse(allowedCommand.isCancelled());
-
-        PlayerCommandPreprocessEvent deniedCommand = new PlayerCommandPreprocessEvent(
-                prepared, "/say hello");
-        listener.onCommand(deniedCommand);
-        assertTrue(deniedCommand.isCancelled());
 
         BlockBreakEvent pendingBreakEvent = new BlockBreakEvent(block, pending);
         listener.onBlockBreak(pendingBreakEvent);

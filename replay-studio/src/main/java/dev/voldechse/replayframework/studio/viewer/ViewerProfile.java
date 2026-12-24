@@ -8,6 +8,10 @@ import org.bukkit.entity.Player;
  * How a viewer looks and moves during playback: flying freely, untouchable,
  * with an empty inventory for the control items.
  *
+ * <p>The client ends the flight when the viewer touches the ground. They walk
+ * then like everybody else, and pressing jump twice lets them fly again. Without
+ * gravity every jump would carry them away slowly.</p>
+ *
  * <p>The HUD shows full health, full food and no experience, so none of the
  * player's real values are visible while they watch. Everything changed here
  * is captured by the snapshot facets first.</p>
@@ -46,7 +50,7 @@ final class ViewerProfile {
         player.setFlying(true);
         player.setFlySpeed(DEFAULT_FLY_SPEED);
         player.setWalkSpeed(DEFAULT_WALK_SPEED);
-        player.setGravity(false);
+        player.setGravity(true);
         player.setFallDistance(0.0F);
 
         player.setInvulnerable(true);

@@ -3,11 +3,9 @@ package dev.voldechse.replayframework.studio.viewer;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
-import java.util.Set;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -39,7 +37,7 @@ class NeutralViewerMockBukkitTest {
             session = registry.reserve(observer, ReplayId.random());
             assertTrue(registry.transition(session, ViewerSessionRegistry.State.PACK_PENDING,
                     ViewerSessionRegistry.State.PREPARING));
-            listener = new ViewerProtectionListener(registry, Set.of("replay"), item -> false, player -> {});
+            listener = new ViewerProtectionListener(registry, item -> false, player -> {});
             listener.register(server.getPluginManager(), new ListenerPlugin(server));
         });
     }
@@ -89,18 +87,12 @@ class NeutralViewerMockBukkitTest {
     }
 
     @Test
-    void onlyReplayCommandsPassWhileProtectedAndListenerRemovalRestoresNormalHandling() {
+    void theProtectionEndsWithTheListener() {
         assertDoesNotThrow(() -> {
-            var blocked = new PlayerCommandPreprocessEvent(observer, "/give Observer diamond");
-            server.getPluginManager().callEvent(blocked);
-            assertTrue(blocked.isCancelled());
-            var control = new PlayerCommandPreprocessEvent(observer, "/replay stop");
-            server.getPluginManager().callEvent(control);
-            assertFalse(control.isCancelled());
+            var block = observer.getWorld().getBlockAt(4, 64, 4);
+            block.setType(Material.STONE);
             listener.unregister();
-            var after = new PlayerCommandPreprocessEvent(observer, "/give Observer diamond");
-            server.getPluginManager().callEvent(after);
-            assertFalse(after.isCancelled());
+            assertFalse(observer.simulateBlockBreak(block).isCancelled());
         });
     }
 

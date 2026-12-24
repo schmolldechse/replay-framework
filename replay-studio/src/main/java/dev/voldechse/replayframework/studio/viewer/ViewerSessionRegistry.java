@@ -157,6 +157,11 @@ final class ViewerSessionRegistry {
         return entry.state() != State.PACK_PENDING;
     }
 
+    /** Whether a player is a viewer who is not on the way back yet. */
+    boolean isWatching(UUID viewerId) {
+        return isProtected(viewerId) && find(viewerId).filter(entry -> entry.state() != State.RESTORING).isPresent();
+    }
+
     boolean transition(ViewerSession entry, State expected, State next) {
         requireOwned(entry);
         Objects.requireNonNull(expected, "expected");

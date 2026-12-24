@@ -12,11 +12,8 @@ import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.replay.content.RecordedPlayer;
 import dev.voldechse.replayframework.studio.resourcepack.StudioResourcePackService;
 import dev.voldechse.replayframework.studio.viewer.snapshot.PlayerSnapshot;
-import java.util.HashSet;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -32,6 +29,7 @@ import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.event.HandlerList;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -40,12 +38,15 @@ import org.bukkit.plugin.java.JavaPlugin;
  * and back again. It coordinates the parts and owns none of their details:
  * {@link ViewerRecovery} saves and restores the player, {@link ViewerProfile}
  * prepares them, {@link ViewerWorlds} owns the viewer worlds and
- * {@link ViewerProtectionListener} keeps them out of the live world.
+ * {@link ViewerProtectionListener} and {@link ViewerWorldListener} keep them
+ * out of the live world.
  *
  * <p>Every way a playback ends leads back to one restore:</p>
  * <ul>
  *   <li>the viewer leaves the playback: the session is closed, then the player
  *       is restored;</li>
+ *   <li>a teleport leads out of the viewer worlds: the same, and the player
+ *       arrives at its destination;</li>
  *   <li>the viewer leaves the server: the player is restored synchronously in
  *       the quit event, before Paper saves them;</li>
  *   <li>the plugin is disabled: every viewer is restored synchronously in
@@ -61,33 +62,17 @@ public final class ViewerLifecycle {
      *
      * @param playbackGameMode game mode used while viewing
      * @param replayDefaults the server's defaults, from which playbacks are requested
-     * @param allowedCommandRoots command roots that remain available
      * @param controlItemMatcher server-side control-item predicate
      */
     public record Configuration(
             GameMode playbackGameMode,
             ReplayDefaults replayDefaults,
-            Set<String> allowedCommandRoots,
             ViewerProtectionListener.ControlItemMatcher controlItemMatcher) {
 
-        /** Validates and defensively copies the mutable configuration values. */
+        /** Checks the required values. */
         public Configuration {
             Objects.requireNonNull(playbackGameMode, "playbackGameMode");
             Objects.requireNonNull(replayDefaults, "replayDefaults");
-            Objects.requireNonNull(allowedCommandRoots, "allowedCommandRoots");
-            Set<String> normalizedRoots = new HashSet<>();
-            for (String root : allowedCommandRoots) {
-                Objects.requireNonNull(root, "allowedCommandRoots entry");
-                if (root.isBlank()
-                        || !root.equals(root.strip())
-                        || root.indexOf('/') >= 0
-                        || root.chars().anyMatch(Character::isWhitespace)) {
-                    throw new IllegalArgumentException("Command roots must be non-empty names without whitespace or '/'");
-                }
-                normalizedRoots.add(root.toLowerCase(Locale.ROOT));
-            }
-
-            allowedCommandRoots = Set.copyOf(normalizedRoots);
             controlItemMatcher = controlItemMatcher == null ? item -> false : controlItemMatcher;
         }
     }
@@ -101,6 +86,7 @@ public final class ViewerLifecycle {
     private final ViewerWorlds worlds;
     private final ViewerSessionRegistry registry = new ViewerSessionRegistry();
     private final ViewerProtectionListener protectionListener;
+    private final ViewerWorldListener worldListener;
     private final AtomicBoolean closing = new AtomicBoolean();
 
     /**
@@ -127,10 +113,11 @@ public final class ViewerLifecycle {
         this.worlds = new ViewerWorlds(plugin.getServer(), plugin.getLogger());
         this.protectionListener = new ViewerProtectionListener(
                 registry,
-                configuration.allowedCommandRoots(),
                 configuration.controlItemMatcher(),
                 this::handleQuit);
         protectionListener.register(plugin.getServer().getPluginManager(), plugin);
+        this.worldListener = new ViewerWorldListener(plugin, registry, worlds, this::leave);
+        plugin.getServer().getPluginManager().registerEvents(worldListener, plugin);
     }
 
     /**
@@ -281,6 +268,7 @@ public final class ViewerLifecycle {
             restoreNow(entry, new CancellationException("Viewer environment closed"));
         }
         protectionListener.unregister();
+        HandlerList.unregisterAll(worldListener);
     }
 
     private CompletionStage<PlaybackSession> prepareAndStart(ViewerSessionRegistry.ViewerSession entry) {

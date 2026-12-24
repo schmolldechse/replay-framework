@@ -70,6 +70,16 @@ final class ViewerWorlds {
                         baseName + "-" + created.name().toLowerCase(Locale.ROOT), created));
     }
 
+    /** Whether a world is one of those in which this viewer watches the replay. */
+    boolean owns(UUID viewerId, World world) {
+        return worlds.getOrDefault(viewerId, Map.of()).containsValue(world);
+    }
+
+    /** Whether a world belongs to any viewer. */
+    static boolean isViewerWorld(World world) {
+        return world.getName().startsWith(PREFIX);
+    }
+
     /** The environment of the dimension type a world was recorded in. */
     static World.Environment environmentOf(RecordedWorld recorded) {
         return switch (recorded.dimensionType()) {

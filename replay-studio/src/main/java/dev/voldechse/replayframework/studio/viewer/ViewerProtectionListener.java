@@ -1,8 +1,6 @@
 package dev.voldechse.replayframework.studio.viewer;
 
-import java.util.Locale;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -20,7 +18,6 @@ import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
-import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -50,19 +47,15 @@ public final class ViewerProtectionListener implements Listener {
     }
 
     private final ViewerSessionRegistry registry;
-    private final Set<String> allowedCommandRoots;
     private final ControlItemMatcher controlItemMatcher;
     private final Consumer<Player> disconnectHandler;
     private final AtomicBoolean registered = new AtomicBoolean();
 
     ViewerProtectionListener(
             ViewerSessionRegistry registry,
-            Set<String> allowedCommandRoots,
             ControlItemMatcher controlItemMatcher,
             Consumer<Player> disconnectHandler) {
         this.registry = Objects.requireNonNull(registry, "registry");
-        this.allowedCommandRoots = Set.copyOf(Objects.requireNonNull(
-                allowedCommandRoots, "allowedCommandRoots"));
         this.controlItemMatcher = Objects.requireNonNull(controlItemMatcher, "controlItemMatcher");
         this.disconnectHandler = Objects.requireNonNull(disconnectHandler, "disconnectHandler");
     }
@@ -200,17 +193,6 @@ public final class ViewerProtectionListener implements Listener {
     }
 
     /**
-     * Cancels commands that are not in the configured root allowlist.
-     * @param event event being inspected
-     */
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
-    public void onCommand(PlayerCommandPreprocessEvent event) {
-        if (isProtected(event.getPlayer()) && !isAllowedCommand(event.getMessage())) {
-            event.setCancelled(true);
-        }
-    }
-
-    /**
      * Restores a viewer who leaves the server, in the quit event itself:
      * Paper saves the player right after it. A kick ends in a quit as well.
      *
@@ -223,19 +205,6 @@ public final class ViewerProtectionListener implements Listener {
     @EventHandler(priority = EventPriority.LOW)
     public void onQuit(PlayerQuitEvent event) {
         disconnectHandler.accept(event.getPlayer());
-    }
-
-    private boolean isAllowedCommand(String message) {
-        if (message == null) {
-            return false;
-        }
-        String command = message.stripLeading();
-        if (command.startsWith("/")) {
-            command = command.substring(1);
-        }
-        int separator = command.indexOf(' ');
-        String root = separator < 0 ? command : command.substring(0, separator);
-        return !root.isBlank() && allowedCommandRoots.contains(root.toLowerCase(Locale.ROOT));
     }
 
     private boolean isControlItem(ItemStack item) {

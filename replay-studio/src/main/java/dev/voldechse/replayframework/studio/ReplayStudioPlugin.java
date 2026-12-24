@@ -29,7 +29,6 @@ import dev.voldechse.replayframework.studio.viewer.snapshot.SnapshotStore;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import java.time.Duration;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextColor;
@@ -221,7 +220,6 @@ public final class ReplayStudioPlugin extends JavaPlugin {
                     new ViewerLifecycle.Configuration(
                             GameMode.ADVENTURE,
                             framework.defaults(),
-                            Set.of("replay"),
                             models::isControlItem));
             resourcePackService = packService;
             viewerEnvironment = environment;
