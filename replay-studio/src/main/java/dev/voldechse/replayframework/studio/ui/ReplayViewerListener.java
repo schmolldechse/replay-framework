@@ -10,6 +10,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
@@ -104,7 +105,8 @@ public final class ReplayViewerListener implements Listener, AutoCloseable {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
     public void onPlayerInteract(PlayerInteractEvent event) {
-        if (closing.get() || event.getHand() != EquipmentSlot.HAND) {
+        // Viewer worlds are empty on the server. A click on a block of the replay is followed by one into the air.
+        if (closing.get() || event.getHand() != EquipmentSlot.HAND || event.getAction() == Action.RIGHT_CLICK_BLOCK) {
             return;
         }
         Player player = event.getPlayer();
