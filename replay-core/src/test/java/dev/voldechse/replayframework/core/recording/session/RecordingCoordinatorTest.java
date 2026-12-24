@@ -426,6 +426,111 @@ final class RecordingCoordinatorTest {
     }
 
     @Test
+    void everyChangeOfTheStatusIsPublished() {
+        List<ReplayEventPublisher.ReplayEvent> events = Collections.synchronizedList(new ArrayList<>());
+        RecordingCoordinator coordinator = publishing(
+                events, CompletableFuture.completedFuture(CheckpointCaptures.first()), new Semaphore(0),
+                (session, reason) -> session.markAvailable());
+
+        RecordingSession session = coordinator.start(request(1024L))
+                .toCompletableFuture().orTimeout(5, TimeUnit.SECONDS).join();
+        session.stop().toCompletableFuture().orTimeout(5, TimeUnit.SECONDS).join();
+
+        assertEquals(
+                List.of(RecordingStatus.RECORDING, RecordingStatus.FINALIZING, RecordingStatus.AVAILABLE),
+                published(events));
+        assertEquals(List.of(session.completion().toCompletableFuture().join()), completed(events));
+    }
+
+    /** The second failure is one that the catalog could not record either. */
+    @Test
+    void aRecordingThatCannotBePublishedIsReportedAsCompleted() {
+        RecordingCoordinator.FinalizationHandler fails = (session, reason) ->
+                session.markFinalizerFailed(ReplayFailureCode.STORAGE_ERROR, "the store is full");
+        RecordingCoordinator.FinalizationHandler failsAndThrows = (session, reason) -> {
+            fails.finalize(session, reason);
+            throw new IllegalStateException("the catalog is gone");
+        };
+        for (RecordingCoordinator.FinalizationHandler handler : List.of(fails, failsAndThrows)) {
+            List<ReplayEventPublisher.ReplayEvent> events = Collections.synchronizedList(new ArrayList<>());
+            RecordingCoordinator coordinator = publishing(
+                    events, CompletableFuture.completedFuture(CheckpointCaptures.first()), new Semaphore(0), handler);
+
+            RecordingSession session = coordinator.start(request(1024L))
+                    .toCompletableFuture().orTimeout(5, TimeUnit.SECONDS).join();
+            session.stop().handle((result, failure) -> null)
+                    .toCompletableFuture().orTimeout(5, TimeUnit.SECONDS).join();
+
+            assertEquals(
+                    List.of(RecordingStatus.RECORDING, RecordingStatus.FINALIZING, RecordingStatus.FAILED),
+                    published(events));
+            ReplayEventPublisher.RecordingCompleted completed = completed(events).getFirst();
+            assertEquals(List.of(session.completion().toCompletableFuture().join()), completed(events));
+            assertEquals(Optional.of(ReplayFailureCode.STORAGE_ERROR), completed.failureCode());
+        }
+    }
+
+    @Test
+    void aRecordingThatIsStoppedBeforeItBeganIsPublishedInOrder() {
+        List<ReplayEventPublisher.ReplayEvent> events = Collections.synchronizedList(new ArrayList<>());
+        CompletableFuture<BarrierCheckpointResult> checkpoint = new CompletableFuture<>();
+        Semaphore checkpointAsked = new Semaphore(0);
+        RecordingCoordinator coordinator = publishing(
+                events, checkpoint, checkpointAsked, (session, reason) -> session.markAvailable());
+        coordinator.start(request(1024L));
+        checkpointAsked.acquireUninterruptibly();
+
+        CompletionStage<Void> stopped = coordinator.stopForServer();
+        assertEquals(List.of(), published(events), "nobody hears of the end before the beginning");
+        checkpoint.complete(CheckpointCaptures.first());
+        stopped.toCompletableFuture().orTimeout(5, TimeUnit.SECONDS).join();
+
+        assertEquals(
+                List.of(RecordingStatus.RECORDING, RecordingStatus.FINALIZING, RecordingStatus.AVAILABLE),
+                published(events));
+    }
+
+    /** A coordinator that keeps the events it publishes. */
+    private static RecordingCoordinator publishing(
+            List<ReplayEventPublisher.ReplayEvent> events,
+            CompletableFuture<BarrierCheckpointResult> checkpoint,
+            Semaphore checkpointAsked,
+            RecordingCoordinator.FinalizationHandler finalizationHandler) {
+        PacketRegistry registry = registry();
+        AtomicReference<RecordingCoordinator> coordinatorRef = new AtomicReference<>();
+        CaptureRouter router = new CaptureRouter(
+                registry,
+                failure -> coordinatorRef.get().onAdapterFailure(failure),
+                (id, failure) -> coordinatorRef.get().onSinkFailure(id, failure));
+        RecordingCoordinator coordinator = new RecordingCoordinator(
+                adapter(registry, request -> {
+                    checkpointAsked.release();
+                    return checkpoint;
+                }),
+                router, new TestRepository(), request -> resolved(request(1024L)), RecordingCoordinatorTest::staging,
+                finalizationHandler, TestLeases.manager(), Thread::startVirtualThread,
+                events::add, new ReplayDiagnostics(), ServerProbe.NONE, TestWorldDimensions.ANY);
+        coordinatorRef.set(coordinator);
+        return coordinator;
+    }
+
+    /** The statuses a recording changed to, in the order they were published. */
+    private static List<RecordingStatus> published(List<ReplayEventPublisher.ReplayEvent> events) {
+        return List.copyOf(events).stream()
+                .filter(ReplayEventPublisher.RecordingStatusChanged.class::isInstance)
+                .map(event -> ((ReplayEventPublisher.RecordingStatusChanged) event).current())
+                .toList();
+    }
+
+    private static List<ReplayEventPublisher.RecordingCompleted> completed(
+            List<ReplayEventPublisher.ReplayEvent> events) {
+        return List.copyOf(events).stream()
+                .filter(ReplayEventPublisher.RecordingCompleted.class::isInstance)
+                .map(ReplayEventPublisher.RecordingCompleted.class::cast)
+                .toList();
+    }
+
+    @Test
     void recordingTransitionFailureRemovesTheDiagnosticsEntry() throws Exception {
         TestRepository repository = new TestRepository();
         repository.beforeRecording = () -> {

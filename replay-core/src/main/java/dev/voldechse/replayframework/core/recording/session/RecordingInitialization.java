@@ -31,7 +31,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -78,14 +77,10 @@ final class RecordingInitialization {
             throw new StepFailure(ReplayFailureCode.DATABASE_ERROR, "replay creation", failure).publicForm(replayId);
         }
         DefaultRecordingSession session = null;
-        CompletableFuture<Void> begun = new CompletableFuture<>();
         try {
             ResolvedRecordingScope scope = prepare();
             session = register(scope);
-            // If the session ends before its first checkpoint, the start fails.
-            session.completion().thenAccept(ended -> begun.completeExceptionally(
-                    neverBegun(ended.failureCode().orElse(ReplayFailureCode.INTERNAL_ERROR), null)));
-            activate(session, begun);
+            activate(session);
         } catch (StepFailure failure) {
             String description = RecordingFailures.describe(
                     replayId, session == null ? null : sessionId, failure.stage, failure.getCause());
@@ -98,7 +93,7 @@ final class RecordingInitialization {
         }
         // From here on the writer owns the session, also its failure.
         try {
-            Background.await(begun);
+            Background.await(session.begun());
             return session;
         } catch (RecordingFailedException failure) {
             // The failure is in the catalog before it is reported.
@@ -153,6 +148,9 @@ final class RecordingInitialization {
                 coordinator.forget(sessionId);
                 throw failure;
             }
+            // If the session ends before its first checkpoint, the start fails.
+            session.completion().thenAccept(ended -> session.begun().completeExceptionally(
+                    neverBegun(ended.failureCode().orElse(ReplayFailureCode.INTERNAL_ERROR), null)));
             return session;
         });
     }
@@ -165,7 +163,7 @@ final class RecordingInitialization {
      *
      * @param captureTimeNanos position zero on the clock of the capture points
      */
-    private void begin(DefaultRecordingSession session, long captureTimeNanos, CompletableFuture<Void> begun) {
+    private void begin(DefaultRecordingSession session, long captureTimeNanos) {
         Instant startedAt = Instant.now().minusNanos(System.nanoTime() - captureTimeNanos);
         try {
             services.replayRepository().transition(new ReplayRepository.ReplayTransition(
@@ -194,17 +192,17 @@ final class RecordingInitialization {
                 RecordingStatus.INITIALIZING,
                 RecordingStatus.RECORDING,
                 Instant.now()));
-        begun.complete(null);
+        session.begun().complete(null);
     }
 
-    private void activate(DefaultRecordingSession session, CompletableFuture<Void> begun) {
+    private void activate(DefaultRecordingSession session) {
         requireRunning();
         step(ReplayFailureCode.INTERNAL_ERROR, "session activation", () -> {
             session.activate();
             // Opened only now: a session rejects packets until it is
             // active, and what an observer sends first must not be lost.
             SceneObservation.Watch watch = services.sceneWatches().open(session, request);
-            startWriter(session, watch, begun);
+            startWriter(session, watch);
             return null;
         });
     }
@@ -247,8 +245,7 @@ final class RecordingInitialization {
     }
 
     /** Attaches and starts the session's writer, with its checkpoint schedule. */
-    private void startWriter(
-            DefaultRecordingSession session, SceneObservation.Watch watch, CompletableFuture<Void> begun) {
+    private void startWriter(DefaultRecordingSession session, SceneObservation.Watch watch) {
         ReplayAdapter adapter = services.adapter();
         Path workspace = Objects.requireNonNull(
                 services.workspaceFactory().apply(session.replayId()), "workspaceFactory returned null");
@@ -266,12 +263,12 @@ final class RecordingInitialization {
                 session::requestBudgetStop,
                 (code, cause) -> {
                     // A recording that fails before its first checkpoint never started.
-                    begun.completeExceptionally(neverBegun(code, cause));
+                    session.begun().completeExceptionally(neverBegun(code, cause));
                     coordinator.onAppenderFailure(session, code, cause);
                 },
                 artifacts -> coordinator.onAppenderSealed(session, artifacts),
                 services.worldDimensions(),
-                captureTimeNanos -> begin(session, captureTimeNanos, begun),
+                captureTimeNanos -> begin(session, captureTimeNanos),
                 Optional.of(diagnosticsCollector(session, adapter)));
         session.attachAppender(appender);
         session.startAppender();

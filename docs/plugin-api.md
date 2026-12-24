@@ -224,7 +224,7 @@ The subscription ends when your plugin is disabled. `subscribe` returns a `Subsc
 Four rules apply to every listener:
 
 - **Threads:** Events arrive on threads of the framework. Return to the server thread before you use Bukkit. Only `PlaybackCompleted` sometimes arrives on the server thread, see [End of a playback](#end-of-a-playback).
-- **Order:** Two events can arrive at the same time, and not always in the order in which they happened. `occurredAt()` contains the time of an event. A listener that changes own data has to be thread-safe.
+- **Order:** A listener receives one event after the other, in the order in which they happened. If it takes long, only its own next events wait.
 - **No history:** Events are not stored. What happened before you subscribed is not delivered later.
 - **Errors:** An exception in a listener is logged. The recording, the playback and other listeners continue.
 
@@ -232,10 +232,12 @@ Four rules apply to every listener:
 
 | Event | Arrives when | Contains |
 |---|---|---|
-| `RecordingStatusChanged` | a recording has begun, has become available or has failed | `previous()`, `current()` |
+| `RecordingStatusChanged` | a recording has begun, was stopped and is being saved (`FINALIZING`), has become available or has failed | `previous()`, `current()` |
 | `RecordingCompleted` | a recording has ended, once for each | `finalStatus()`, `completionReason()`, `failureCode()` |
 
 `finalStatus()` is `AVAILABLE` or `FAILED`. An available replay has a `completionReason()`: `MANUAL`, `SERVER_SHUTDOWN`, or the limit that was reached, `DURATION_LIMIT`, `BYTE_LIMIT`, `PACKET_LIMIT` or `SEGMENT_LIMIT`. A failed one has a [`failureCode()`](#failures).
+
+If the server stops before a recording is saved completely, the next start finishes it. No event is sent for it then.
 
 ```java
 private void announce(ReplayEventPublisher.RecordingCompleted completed) {
@@ -291,7 +293,7 @@ private void showContents(ReplayEventPublisher.PlaybackBlockInteracted clicked) 
 | `VIEWER_DISCONNECTED` | the viewer leaves the server | server thread |
 | `RUNTIME_SHUTDOWN` | the server stops or the framework is disabled | server thread |
 
-For the last two `reason().deliveredSynchronously()` is true. The viewer has to be restored before the listener returns, because Paper saves the player right afterwards. The example under [Playback](#playback) handles both cases.
+For the last two `reason().deliveredSynchronously()` is true. The viewer has to be restored before the listener returns, because Paper saves the player right afterwards. These two do not wait for earlier events, so an event of the same session can still arrive after them. The example under [Playback](#playback) handles both cases.
 
 ### Deleted replays
 

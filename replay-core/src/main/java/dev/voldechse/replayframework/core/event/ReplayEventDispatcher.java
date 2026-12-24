@@ -17,9 +17,10 @@ import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.core.ownership.Owned;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -28,7 +29,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import org.bukkit.plugin.Plugin;
 
-/** Shared asynchronous event source for recording and playback lifecycle events. */
+/**
+ * Shared event source for recording and playback lifecycle events. Every
+ * subscription receives them one after the other in the order they were
+ * published, and none waits for the listener of another.
+ */
 public final class ReplayEventDispatcher implements ReplayEventPublisher, Owned, AutoCloseable {
     private final Executor eventExecutor;
     private final Consumer<String> logger;
@@ -200,10 +205,8 @@ public final class ReplayEventDispatcher implements ReplayEventPublisher, Owned,
         if (closed.get()) {
             return;
         }
-        try {
-            eventExecutor.execute(() -> notifyListeners(event));
-        } catch (RuntimeException failure) {
-            logListenerFailure(event, failure);
+        for (SubscriptionImpl subscription : subscriptions) {
+            subscription.deliverNext(event);
         }
     }
 
@@ -212,19 +215,8 @@ public final class ReplayEventDispatcher implements ReplayEventPublisher, Owned,
         if (closed.get()) {
             return;
         }
-        notifyListeners(event);
-    }
-
-    private void notifyListeners(ReplayEvent event) {
-        for (SubscriptionImpl subscription : List.copyOf(subscriptions)) {
-            if (!subscription.active()) {
-                continue;
-            }
-            try {
-                subscription.listener().accept(event);
-            } catch (RuntimeException failure) {
-                logListenerFailure(event, failure);
-            }
+        for (SubscriptionImpl subscription : subscriptions) {
+            subscription.deliver(event);
         }
     }
 
@@ -243,18 +235,29 @@ public final class ReplayEventDispatcher implements ReplayEventPublisher, Owned,
         private final Consumer<? super ReplayEvent> listener;
         private final AtomicBoolean active = new AtomicBoolean(true);
         private volatile boolean retired;
+        /** The delivery that was asked for last. The next one follows it. */
+        private CompletionStage<Void> last = CompletableFuture.completedFuture(null);
 
         private SubscriptionImpl(Plugin owner, Consumer<? super ReplayEvent> listener) {
             this.owner = owner;
             this.listener = listener;
         }
 
-        private Consumer<? super ReplayEvent> listener() {
-            return listener;
+        /** Delivers an event in the background, after all events before it. */
+        private synchronized void deliverNext(ReplayEvent event) {
+            last = last.thenRunAsync(() -> deliver(event), eventExecutor);
         }
 
-        private boolean active() {
-            return active.get();
+        private void deliver(ReplayEvent event) {
+            if (!active.get()) {
+                return;
+            }
+            try {
+                listener.accept(event);
+            } catch (Throwable failure) {
+                // An Error too, otherwise the deliveries after it would never run.
+                logListenerFailure(event, failure);
+            }
         }
 
         @Override

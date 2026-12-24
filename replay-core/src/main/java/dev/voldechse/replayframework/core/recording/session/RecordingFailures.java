@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Executor;
+import java.util.concurrent.Future;
 import java.util.function.Consumer;
 
 /**
@@ -49,7 +50,7 @@ final class RecordingFailures {
         events.accept(new ReplayEventPublisher.RecordingStatusChanged(
                 session.id(),
                 session.replayId(),
-                session.begun() ? previous : RecordingStatus.INITIALIZING,
+                session.begun().state() == Future.State.SUCCESS ? previous : RecordingStatus.INITIALIZING,
                 RecordingStatus.FAILED,
                 Instant.now()));
         events.accept(new ReplayEventPublisher.RecordingCompleted(

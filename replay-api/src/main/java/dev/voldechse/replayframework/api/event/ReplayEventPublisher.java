@@ -29,11 +29,13 @@ public interface ReplayEventPublisher {
      * Subscribes a listener to future events. The subscription ends when its
      * plugin has finished disabling.
      *
-     * <p>Implementations must isolate listener failures from framework
-     * operations and may invoke listeners off the Paper server thread. The
-     * exception are playback completions whose reason is
+     * <p>A listener receives one event after the other, in the order they
+     * were published, and off the Paper server thread. Its failures change
+     * nothing for the framework and for other listeners. The exception are
+     * playback completions whose reason is
      * {@linkplain PlaybackEndReason#deliveredSynchronously() delivered
-     * synchronously}: those run on the server thread.</p>
+     * synchronously}: those run on the server thread and do not wait for the
+     * events before them.</p>
      *
      * @param owner the plugin the listener belongs to
      * @param listener event listener

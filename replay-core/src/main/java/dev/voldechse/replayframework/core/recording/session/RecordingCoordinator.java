@@ -257,12 +257,11 @@ public final class RecordingCoordinator {
      */
     void finalizeRecording(DefaultRecordingSession session, ReplayCompletionReason reason) {
         RecordingStatus previousStatus = session.status();
+        Throwable failure = null;
         try {
             finalizationHandler.finalize(session, reason);
-        } catch (Throwable failure) {
-            finishFinalization(session);
-            session.completeFinalization(null, failure);
-            return;
+        } catch (Throwable thrown) {
+            failure = thrown;
         }
         RecordingStatus finalStatus = session.status();
         finishFinalization(session);
@@ -273,17 +272,9 @@ public final class RecordingCoordinator {
                     previousStatus,
                     finalStatus,
                     Instant.now()));
+            session.completion().thenAccept(this::publishEvent);
         }
-        if (finalStatus == RecordingStatus.AVAILABLE) {
-            publishEvent(new ReplayEventPublisher.RecordingCompleted(
-                    session.id(),
-                    session.replayId(),
-                    finalStatus,
-                    Optional.of(reason),
-                    Optional.empty(),
-                    Instant.now()));
-        }
-        session.completeFinalization(session, null);
+        session.completeFinalization(session, failure);
     }
 
     private void finishFinalization(DefaultRecordingSession session) {

@@ -58,7 +58,7 @@ public final class DefaultRecordingSession implements RecordingSession, CaptureS
     private final AtomicLong checkpointCount = new AtomicLong();
     private final AtomicLong recordingStartNanos = new AtomicLong();
     private final List<Marker> markers = new CopyOnWriteArrayList<>();
-    private volatile boolean begun;
+    private final CompletableFuture<Void> begun = new CompletableFuture<>();
     private final CompletableFuture<ReplayEventPublisher.RecordingCompleted> completion = new CompletableFuture<>();
 
     DefaultRecordingSession(
@@ -191,14 +191,22 @@ public final class DefaultRecordingSession implements RecordingSession, CaptureS
             return created;
         }
 
+        requestedCompletionReason.compareAndSet(null, ReplayCompletionReason.MANUAL);
+        finish(ReplayCompletionReason.MANUAL);
+        return created;
+    }
+
+    /** Lets the writer finish, after the status became FINALIZING. */
+    private void finish(ReplayCompletionReason reason) {
+        // Published before the writer can finish, and never before the recording has begun.
+        begun.thenRun(() -> coordinator.publishEvent(new ReplayEventPublisher.RecordingStatusChanged(
+                id, replayId, RecordingStatus.RECORDING, RecordingStatus.FINALIZING, Instant.now())));
         queue.closeForEnqueue();
         coordinator.unregister(id);
-        requestedCompletionReason.compareAndSet(null, ReplayCompletionReason.MANUAL);
         coordinator.sessionUpdated(this);
         if (appender.get() == null) {
-            coordinator.finalizeLater(this, ReplayCompletionReason.MANUAL);
+            coordinator.finalizeLater(this, reason);
         }
-        return created;
     }
 
     @Override
@@ -298,12 +306,7 @@ public final class DefaultRecordingSession implements RecordingSession, CaptureS
         if (!status.compareAndSet(RecordingStatus.RECORDING, RecordingStatus.FINALIZING)) {
             return future;
         }
-        queue.closeForEnqueue();
-        coordinator.unregister(id);
-        coordinator.sessionUpdated(this);
-        if (appender.get() == null) {
-            coordinator.finalizeLater(this, reason);
-        }
+        finish(reason);
         return future;
     }
 
@@ -428,11 +431,10 @@ public final class DefaultRecordingSession implements RecordingSession, CaptureS
     void begin(long captureTimeNanos) {
         recordingStartNanos.set(captureTimeNanos);
         checkpointCount.incrementAndGet();
-        begun = true;
     }
 
-    /** Whether the recording has begun. Before that the start is not yet reported. */
-    boolean begun() {
+    /** Completes when the recording has begun and this was published. Fails when it ends before that. */
+    CompletableFuture<Void> begun() {
         return begun;
     }
 
